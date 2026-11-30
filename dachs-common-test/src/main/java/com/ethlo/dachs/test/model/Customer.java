@@ -22,6 +22,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 
 import com.ethlo.dachs.EntityListenerIgnore;
@@ -55,6 +56,13 @@ public class Customer
     @OneToMany(targetEntity = ProductOrder.class, cascade = CascadeType.ALL)
     private final List<ProductOrder> orders = new ArrayList<>();
 
+    // Not persistent, so never part of a change event
+    @Transient
+    private String displayName;
+
+    // Not persistent, so never part of a change event
+    private transient String sessionToken;
+
     protected Customer()
     {
     }
@@ -63,6 +71,8 @@ public class Customer
     {
         this.firstName = firstName;
         this.lastName = lastName;
+        this.displayName = firstName + " " + lastName;
+        this.sessionToken = "secret";
     }
 
     public void addTags(String... tags)

@@ -1,6 +1,5 @@
 package com.ethlo.dachs.hibernate.boot;
 
-import java.lang.reflect.Modifier;
 import java.util.List;
 
 import javax.sql.DataSource;
@@ -23,13 +22,13 @@ import org.springframework.util.function.SingletonSupplier;
 
 import com.ethlo.dachs.EntityChangeListener;
 import com.ethlo.dachs.EntityChangeSetListener;
-import com.ethlo.dachs.EntityListenerIgnore;
 import com.ethlo.dachs.InternalEntityListener;
 import com.ethlo.dachs.TransactionListener;
 import com.ethlo.dachs.hibernate.HibernateEntityEventListener;
 import com.ethlo.dachs.hibernate.HibernateEventListenerRegistrar;
 import com.ethlo.dachs.hibernate.HibernateLazyIdExtractor;
 import com.ethlo.dachs.jpa.DefaultInternalEntityListener;
+import com.ethlo.dachs.jpa.FieldFilters;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -77,9 +76,7 @@ public class DachsHibernateAutoConfiguration
                 SingletonSupplier.of(() -> resolveAndLog(transactionListenersProvider, "TransactionListener"))
         )
                 .setLazyIdExtractor(new HibernateLazyIdExtractor(emf))
-                .fieldFilter(field ->
-                        !Modifier.isStatic(field.getModifiers())
-                                && field.getAnnotation(EntityListenerIgnore.class) == null)
+                .fieldFilter(FieldFilters.persistentFields())
                 .setFlush(forceFlush);
     }
 

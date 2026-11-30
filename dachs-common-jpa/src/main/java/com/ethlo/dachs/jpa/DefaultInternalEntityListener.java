@@ -3,12 +3,15 @@ package com.ethlo.dachs.jpa;
 import java.io.Serializable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
@@ -300,8 +303,65 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
             doSetId(cs.getDeleted(), true);
             removeDuplicates(cs.getDeleted());
 
-            removeDuplicates(cs.getUpdated());
+            mergeUpdates(cs.getUpdated());
         }
+    }
+
+    /**
+     * An entity flushed several times in one transaction produces one update event per flush. Merges them into one
+     * change per entity instance: each property keeps the old value from its first change and the new value from
+     * its last, in the order the entity was first updated.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void mergeUpdates(Collection<EntityDataChange> updates)
+    {
+        if (updates.size() < 2)
+        {
+            return;
+        }
+
+        final Map<Object, List<EntityDataChange>> byEntity = new IdentityHashMap<>();
+        final List<Object> order = new ArrayList<>();
+        for (EntityDataChange change : updates)
+        {
+            byEntity.computeIfAbsent(change.getEntity(), e ->
+            {
+                order.add(e);
+                return new ArrayList<>();
+            }).add(change);
+        }
+
+        if (order.size() == updates.size())
+        {
+            return;
+        }
+
+        final List<EntityDataChange> merged = new ArrayList<>(order.size());
+        for (Object entity : order)
+        {
+            final List<EntityDataChange> changes = byEntity.get(entity);
+            if (changes.size() == 1)
+            {
+                merged.add(changes.get(0));
+                continue;
+            }
+
+            final Map<String, PropertyChange<?>> properties = new LinkedHashMap<>();
+            Serializable id = null;
+            for (EntityDataChange change : changes)
+            {
+                id = change.getId() != null ? change.getId() : id;
+                for (PropertyChange<?> pc : change.getPropertyChanges())
+                {
+                    properties.merge(pc.getPropertyName(), pc, (first, last) ->
+                            new PropertyChange(first.getPropertyName(), first.getPropertyType(), first.getOldValue(), last.getNewValue()));
+                }
+            }
+            merged.add(new EntityDataChangeImpl(id, entity, properties.values()));
+        }
+
+        updates.clear();
+        updates.addAll(merged);
     }
 
     private void removeDuplicates(Collection<EntityDataChange> coll)
