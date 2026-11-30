@@ -30,7 +30,7 @@ class IdentityUtilTest
                 new PropertyChange<>("list", List.class, null, list),
                 new PropertyChange<>("map", Map.class, null, map)));
 
-        final EntityDataChange result = identityUtil.toIndentityReferences(List.of(change)).iterator().next();
+        final EntityDataChange result = identityUtil.toIdentityReferences(List.of(change)).iterator().next();
 
         final Object newList = result.getPropertyChange("list").orElseThrow().getNewValue();
         assertThat(newList).isEqualTo(Arrays.asList("a", null));

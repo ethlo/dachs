@@ -29,14 +29,14 @@ If your application defines its own transaction manager, Dachs will not add a se
 @Bean
 public EntityChangeSetListener entityChangeSetListener()
 {
-	return new EntityChangeSetAdapter()
+	return new EntityChangeSetListener()
 	{
 		@Override
 		public void postDataChanged(EntityDataChangeSet changes)
 		{
 			// Will be triggered after commit
 		}
-	}
+	};
 }
 ```
 
@@ -48,4 +48,4 @@ public EntityChangeSetListener entityChangeSetListener()
 #### Auditing and logging of changes
 For auditing purposes, one normally is not interested in an entity's related entities. For example when updating an order that has a reference to a product, we do not want to traverse and log the product entity, we just want to know that the order now references it.
 
-To serialize these changes (and avoiding a huge, potentially recursive graph), Dachs supports `IdentityUtil.toIndentityReferences(Collection<EntityDataChange> list)`
+To serialize these changes (and avoiding a huge, potentially recursive graph), Dachs supports `IdentityUtil.toIdentityReferences(Collection<EntityDataChange> list)`

@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.transaction.TransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.hibernate.HibernateEntityEventListener;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
 import com.ethlo.dachs.test.model.Customer;

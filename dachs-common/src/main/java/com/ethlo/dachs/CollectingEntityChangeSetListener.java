@@ -22,12 +22,12 @@ public class CollectingEntityChangeSetListener implements EntityChangeSetListene
 
 	public EntityDataChangeSet getPreDataChangeSet()
 	{
-		return preDataChangeSet != null ? preDataChangeSet : new MutableEntityDataChangeSet();
+		return preDataChangeSet != null ? preDataChangeSet : EntityDataChangeSet.empty();
 	}
 
 	public EntityDataChangeSet getPostDataChangeSet()
 	{
-		return postDataChangeSet != null ? postDataChangeSet : new MutableEntityDataChangeSet();
+		return postDataChangeSet != null ? postDataChangeSet : EntityDataChangeSet.empty();
 	}
 
 	public void clear()

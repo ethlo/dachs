@@ -283,6 +283,24 @@ public class TransactionSemanticsTest extends AbstractDataRepositoryTest
         }
     }
 
+    @Test
+    public void listenersReceiveChangeSetsTheyCannotModify()
+    {
+        txTpl.executeWithoutResult(t -> customerRepository.save(new Customer("Read", "Only")));
+
+        for (List<EntityDataChangeSet> sets : List.of(recording.getPre(), recording.getPost()))
+        {
+            assertThat(sets).hasSize(1);
+            final EntityDataChangeSet cs = sets.get(0);
+            final EntityDataChange change = customerChange(cs.getCreated());
+            assertThat(change.getId()).isNotNull();
+            assertThatThrownBy(() -> cs.getCreated().clear()).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> cs.getUpdated().add(change)).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> cs.getDeleted().add(change)).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> change.getPropertyChanges().clear()).isInstanceOf(UnsupportedOperationException.class);
+        }
+    }
+
     private static EntityDataChange customerChange(Collection<EntityDataChange> changes)
     {
         return changes.stream()
