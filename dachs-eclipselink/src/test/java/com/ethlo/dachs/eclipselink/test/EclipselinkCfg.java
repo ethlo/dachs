@@ -1,4 +1,4 @@
-package com.ethlo.dachs.eclipselink;
+package com.ethlo.dachs.eclipselink.test;
 
 import java.util.Map;
 import java.util.TreeMap;
