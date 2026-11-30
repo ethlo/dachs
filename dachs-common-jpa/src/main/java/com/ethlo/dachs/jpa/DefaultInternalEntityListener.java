@@ -6,7 +6,6 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -14,10 +13,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,9 +29,10 @@ import org.springframework.util.ReflectionUtils;
 import com.ethlo.dachs.EntityChangeListener;
 import com.ethlo.dachs.EntityChangeSetListener;
 import com.ethlo.dachs.EntityDataChange;
+import com.ethlo.dachs.EntityDataChangeSet;
 import com.ethlo.dachs.EntityDataChangeImpl;
 import com.ethlo.dachs.EntityListenerIgnore;
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.LazyIdExtractor;
 import com.ethlo.dachs.MutableEntityDataChangeSet;
 import com.ethlo.dachs.PropertyChange;
@@ -145,9 +145,10 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
         {
             lazySetId(cs);
 
+            final EntityDataChangeSet published = cs.toUnmodifiable();
             for (EntityChangeSetListener listener : entityChangeSetListeners.get())
             {
-                listener.preDataChanged(MutableEntityDataChangeSet.clone(cs));
+                listener.preDataChanged(published);
             }
         }
 
@@ -194,10 +195,11 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
                 return;
             }
 
+            // The change set cannot be modified, so one listener cannot change what the others receive
+            final EntityDataChangeSet published = cs.toUnmodifiable();
             for (EntityChangeSetListener listener : entityChangeSetListeners.get())
             {
-                // Each listener gets its own copy, so one listener cannot change what the others receive
-                safely(listener, "postDataChanged", () -> listener.postDataChanged(MutableEntityDataChangeSet.clone(cs)));
+                safely(listener, "postDataChanged", () -> listener.postDataChanged(published));
             }
         }
     }
@@ -378,18 +380,28 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     {
         if (this.lazyIdExtractor != null)
         {
-            for (EntityDataChange change : changeList)
-            {
-                setIdOnDataChange(change, change.getEntity(), deleted);
-            }
+            replaceAll(changeList, change -> withId(change, change.getEntity(), deleted));
         }
     }
 
-    private void setIdOnDataChange(EntityDataChange change, Object entity, boolean deleted)
+    private static void replaceAll(Collection<EntityDataChange> changeList, UnaryOperator<EntityDataChange> operator)
     {
-        final EntityDataChangeImpl impl = (EntityDataChangeImpl) change;
+        final List<EntityDataChange> replaced = new ArrayList<>(changeList.size());
+        for (EntityDataChange change : changeList)
+        {
+            replaced.add(operator.apply(change));
+        }
+        changeList.clear();
+        changeList.addAll(replaced);
+    }
 
-        Serializable id = change.getId() != null
+    /**
+     * Returns the change with its id, and the id properties added when the change does not hold them yet.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private EntityDataChange withId(EntityDataChange change, Object entity, boolean deleted)
+    {
+        final Serializable id = change.getId() != null
                 ? change.getId()
                 : lazyIdExtractor.extractId(entity);
 
@@ -398,18 +410,24 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
 
         final Map<Field, Object> idProperties = getIdProperties(propertyNames, id, entity);
 
+        final List<PropertyChange<?>> properties = new ArrayList<>(change.getPropertyChanges());
         for (Entry<Field, Object> e : idProperties.entrySet())
         {
-            final String propName = e.getKey().getName();
-            final Optional<PropertyChange<?>> idProp = impl.getPropertyChange(propName);
-
-            if (idProp.isEmpty())
+            final Field field = e.getKey();
+            final Object idValue = e.getValue();
+            if (field == null || idValue == null)
             {
-                impl.prependIdPropertyChange(e.getKey(), propName, e.getValue(), deleted);
+                throw new IllegalArgumentException("Cannot resolve id property of " + entity.getClass().getName());
+            }
+
+            final String propName = field.getName();
+            if (change.getPropertyChange(propName).isEmpty())
+            {
+                properties.add(new PropertyChange(propName, idValue.getClass(), deleted ? idValue : null, deleted ? null : idValue));
             }
         }
 
-        impl.setId(id);
+        return new EntityDataChangeImpl(id, entity, properties);
     }
 
     private Map<Field, Object> getIdProperties(String[] propertyNames, Serializable id, Object entity)
@@ -534,7 +552,7 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
 
         if (lazyIdExtractor != null)
         {
-            setIdOnDataChange(entityData, entityData.getEntity(), true);
+            entityData = withId(entityData, entityData.getEntity(), true);
         }
 
         final PendingChanges pending = pendingChangesForWrite();
@@ -553,7 +571,7 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     @Override
     public void postFlush(Iterator<Object> entities)
     {
-        final Set<Object> flushed = new HashSet<>();
+        final Set<Object> flushed = Collections.newSetFromMap(new IdentityHashMap<>());
         entities.forEachRemaining(flushed::add);
 
         final PendingChanges pending = currentPendingChanges();
@@ -566,16 +584,11 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
 
     private void setAutoIdsAfterFlush(MutableEntityDataChangeSet cs, Collection<Object> flushed)
     {
-        for (EntityDataChange ch : cs.getCreated())
+        if (lazyIdExtractor == null)
         {
-            for (Object f : flushed)
-            {
-                if (ch.getEntity() == f)
-                {
-                    setIdOnDataChange(ch, f, false);
-                }
-            }
+            return;
         }
+        replaceAll(cs.getCreated(), ch -> flushed.contains(ch.getEntity()) ? withId(ch, ch.getEntity(), false) : ch);
     }
 
     @Override

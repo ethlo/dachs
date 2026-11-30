@@ -23,7 +23,7 @@ import org.springframework.util.function.SingletonSupplier;
 
 import com.ethlo.dachs.EntityChangeListener;
 import com.ethlo.dachs.EntityChangeSetListener;
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.TransactionListener;
 import com.ethlo.dachs.hibernate.HibernateEntityEventListener;
 import com.ethlo.dachs.hibernate.HibernateEventListenerRegistrar;

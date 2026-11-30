@@ -24,7 +24,7 @@ import org.springframework.transaction.jta.JtaTransactionManager;
 
 import com.ethlo.dachs.CollectingEntityChangeListener;
 import com.ethlo.dachs.CollectingEntityChangeSetListener;
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
 import com.ethlo.dachs.test.model.Customer;
 import com.ethlo.dachs.test.support.TransactionTestConfiguration;

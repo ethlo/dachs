@@ -7,7 +7,7 @@ import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.util.Assert;
 
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import jakarta.persistence.RollbackException;
 
 /**

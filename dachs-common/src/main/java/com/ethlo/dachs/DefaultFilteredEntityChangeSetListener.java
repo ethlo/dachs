@@ -3,7 +3,8 @@ package com.ethlo.dachs;
 import java.lang.reflect.Field;
 import java.util.AbstractMap;
 import java.util.Collection;
-import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Predicate;
@@ -35,39 +36,32 @@ public class DefaultFilteredEntityChangeSetListener implements FilteredEntityCha
 
     private EntityDataChangeSet filter(EntityDataChangeSet changeset)
     {
-        final EntityDataChangeSet copy = MutableEntityDataChangeSet.clone(changeset);
-        filter(copy.getCreated());
-        filter(copy.getUpdated());
-        filter(copy.getDeleted());
-        return copy;
+        return EntityDataChangeSet.of(filter(changeset.getCreated()), filter(changeset.getUpdated()), filter(changeset.getDeleted()));
     }
 
-    private void filter(Collection<EntityDataChange> changes)
+    private List<EntityDataChange> filter(Collection<EntityDataChange> changes)
     {
-        final Iterator<EntityDataChange> changesIter = changes.iterator();
-        while (changesIter.hasNext())
+        final List<EntityDataChange> kept = new ArrayList<>(changes.size());
+        for (EntityDataChange change : changes)
         {
-            final EntityDataChange change = changesIter.next();
             final Object entity = change.getEntity();
             if (entityFilter != null && !entityFilter.test(entity))
             {
-                changesIter.remove();
+                continue;
             }
-            else
+
+            final List<PropertyChange<?>> keptProperties = new ArrayList<>();
+            for (PropertyChange<?> propChange : change.getPropertyChanges())
             {
-                final Iterator<PropertyChange<?>> propChangeIter = change.getPropertyChanges().iterator();
-                while (propChangeIter.hasNext())
-                { 
-                    final PropertyChange<?> propChange = propChangeIter.next();
-                    final String propName = propChange.getPropertyName();
-                    final Field field = ReflectionUtil.findField(entity.getClass(), propName);
-                    if (field != null && fieldFilter != null && !fieldFilter.test(new AbstractMap.SimpleEntry<>(field, propChange)))
-                    {
-                        propChangeIter.remove();
-                    }
+                final Field field = ReflectionUtil.findField(entity.getClass(), propChange.getPropertyName());
+                if (field == null || fieldFilter == null || fieldFilter.test(new AbstractMap.SimpleEntry<>(field, propChange)))
+                {
+                    keptProperties.add(propChange);
                 }
             }
+            kept.add(new EntityDataChangeImpl(change.getId(), entity, keptProperties));
         }
+        return kept;
     }
 
     @Override

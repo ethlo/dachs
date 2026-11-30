@@ -10,7 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.eclipselink.FlushAwareInternalEntityListener;
 import com.ethlo.dachs.eclipselink.boot.DachsEclipselinkAutoConfiguration;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;

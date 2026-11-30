@@ -5,7 +5,7 @@ package com.ethlo.dachs;
  */
 public enum CrudOperation
 {
-	CREATE('c'), READ('r'), UPDATE('u'), DELETE('d'), DISABLE('x');
+	CREATE('c'), UPDATE('u'), DELETE('d');
 	
 	private final char id;
 

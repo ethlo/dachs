@@ -9,7 +9,7 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.orm.jpa.JpaTransactionManager;
 
 import com.ethlo.dachs.EntityChangeSetListener;
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.TransactionListener;
 
 class TransactionManagerVerifierTest

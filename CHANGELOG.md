@@ -2,7 +2,36 @@
 
 All notable changes to Dachs. Versions follow [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 2.0.0 (unreleased)
+
+A major release: it removes and changes public API. The 1.x line is maintained on the `v1.x` branch. Everything in 1.5.0 below is included.
+
+### Breaking changes
+- Change sets passed to `EntityChangeSetListener`s cannot be modified. `getCreated()`, `getUpdated()`, `getDeleted()` and `EntityDataChange.getPropertyChanges()` throw `UnsupportedOperationException` on modification. All listeners receive the same instance. To pass on a reduced change set, build one with the new `EntityDataChangeSet.of(...)`.
+- `EntityDataChangeImpl` is final and immutable: `setId(...)` and `prependIdPropertyChange(...)` are removed.
+- `MutableEntityDataChangeSet.clone(...)` is removed. Use `EntityDataChangeSet.copyOf(...)` or `toUnmodifiable()`.
+- `InternalEntityListener` moved to `com.ethlo.dachs.internal`. It is not public API; only custom transaction manager configurations that inject it need the new import.
+- Removed `EntityChangeListenerAdapter`, `EntityChangeSetAdapter`, `EntityChangeSetListenerAdapter` and `TransactionAdapter`. Implement `EntityChangeListener`, `EntityChangeSetListener` or `TransactionListener` directly; all their methods now have empty defaults.
+- Removed the unused `CrudOperation.READ` and `CrudOperation.DISABLE`.
+- `IdentityUtil.toIndentityReferences(...)` is renamed `toIdentityReferences(...)`.
+- Removed the deprecated `EclipseLinkToSpringContextBridge()` constructor and the static `EclipseLinkToSpringContextBridge.setEntityChangeListener(handler)`. Use `DachsSessionCustomizer`, which registers a bridge per session.
+
+### Added
+- `EntityDataChangeSet.of(...)`, `copyOf(...)` and `empty()`, and `MutableEntityDataChangeSet.toUnmodifiable()`.
+- `TransactionListener` methods have empty default implementations.
+
+### Migrating from 1.x
+| 1.x | 2.0 |
+|---|---|
+| `new EntityChangeSetAdapter() { ... }` or `new EntityChangeSetListenerAdapter() { ... }` | `new EntityChangeSetListener() { ... }` |
+| `new EntityChangeListenerAdapter() { ... }` | `new EntityChangeListener() { ... }` |
+| `new TransactionAdapter() { ... }` | `new TransactionListener() { ... }` |
+| `changeset.getCreated().removeIf(...)` in a listener | `EntityDataChangeSet.of(filtered created, updated, deleted)`, or `DefaultFilteredEntityChangeSetListener` |
+| `MutableEntityDataChangeSet.clone(cs)` | `EntityDataChangeSet.copyOf(cs)` |
+| `import com.ethlo.dachs.InternalEntityListener` | `import com.ethlo.dachs.internal.InternalEntityListener` |
+| `identityUtil.toIndentityReferences(list)` | `identityUtil.toIdentityReferences(list)` |
+
+## 1.5.0 (unreleased, `v1.x` branch)
 
 Behaviour changes are marked **(behaviour change)**. Read them before upgrading.
 

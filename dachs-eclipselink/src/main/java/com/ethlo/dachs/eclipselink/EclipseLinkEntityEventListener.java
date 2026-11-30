@@ -27,7 +27,7 @@ import org.springframework.util.ReflectionUtils;
 
 import com.ethlo.dachs.EntityDataChange;
 import com.ethlo.dachs.EntityDataChangeImpl;
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.PropertyChange;
 import com.ethlo.dachs.jpa.EntityUtil;
 

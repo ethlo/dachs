@@ -1,16 +1,19 @@
 package com.ethlo.dachs;
 
 import java.io.Serializable;
-import java.lang.reflect.Field;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 
-public class EntityDataChangeImpl implements EntityDataChange
+/**
+ * Immutable {@link EntityDataChange}. The entity itself is the live entity instance and is not copied.
+ */
+public final class EntityDataChangeImpl implements EntityDataChange
 {
-	private Serializable id;
+	private final Serializable id;
 	private final Object entity;
 	private final Map<String, PropertyChange<?>> properties;
 	
@@ -18,11 +21,12 @@ public class EntityDataChangeImpl implements EntityDataChange
 	{
 		this.id = id;
 		this.entity = entity;
-		this.properties = new TreeMap<>();
+		final Map<String, PropertyChange<?>> props = new TreeMap<>();
 		for (PropertyChange<?> propertyChange : properties)
 		{
-			this.properties.put(propertyChange.getPropertyName(), propertyChange);
+			props.put(propertyChange.getPropertyName(), propertyChange);
 		}
+		this.properties = Collections.unmodifiableMap(props);
 	}
 
 	@Override
@@ -40,7 +44,7 @@ public class EntityDataChangeImpl implements EntityDataChange
 	@Override
 	public Collection<PropertyChange<?>> getPropertyChanges()
 	{
-		return properties.values();
+		return Collections.unmodifiableCollection(properties.values());
 	}
 	
 	@Override
@@ -77,25 +81,5 @@ public class EntityDataChangeImpl implements EntityDataChange
 	public String toString()
 	{
 		return getClass().getSimpleName() + " [id=" + id + ", entity=" + entity + ", properties=" + properties + "]";
-	}
-
-	public void setId(Serializable id)
-	{
-		this.id = id;
-	}
-
-	@SuppressWarnings({ "rawtypes", "unchecked" })
-	public void prependIdPropertyChange(Field field, String idPropertyName, Object id, boolean deleted)
-	{
-	    if (field == null)
-	    {
-	        throw new IllegalArgumentException("field should not be null");
-	    }
-	    if (id == null)
-        {
-            throw new IllegalArgumentException("id should not be null");
-        }
-	    final PropertyChange propChange = new PropertyChange(idPropertyName, id.getClass(), deleted ? id : null, deleted ? null : id);
-		this.properties.put(idPropertyName, propChange);
 	}
 }
