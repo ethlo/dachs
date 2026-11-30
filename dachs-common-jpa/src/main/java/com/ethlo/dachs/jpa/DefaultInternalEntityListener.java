@@ -16,7 +16,11 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 import org.springframework.util.ReflectionUtils;
 
@@ -37,13 +41,23 @@ import jakarta.persistence.IdClass;
 
 /**
  * Caches entity changes until the transaction commits, or discards them in case of a roll-back.
+ * <p>
+ * Pending changes belong to the Spring-managed transaction that made them. They are kept in a
+ * {@link TransactionSynchronization} registered with that transaction, so they are suspended and resumed with it
+ * ({@code PROPAGATION_REQUIRES_NEW}, {@code PROPAGATION_NOT_SUPPORTED}) and are always discarded when it completes.
+ * Change sets are only published for transactions run by {@link NotifyingJpaTransactionManager}; changes made in a
+ * transaction run by any other transaction manager, or outside a transaction with active synchronization, are
+ * not published to {@link EntityChangeSetListener}s.
+ * <p>
+ * Callbacks that run after the database transaction has completed ({@link EntityChangeSetListener#postDataChanged},
+ * {@link TransactionListener}, and the {@code rolledBack*} callbacks of {@link EntityChangeListener}) never
+ * propagate exceptions: a failing listener is logged and the next listener is still called.
+ * {@link EntityChangeSetListener#preDataChanged} runs before commit, so an exception there still aborts the
+ * transaction.
  */
 public class DefaultInternalEntityListener implements InternalEntityListener, Serializable
 {
-    private static final ThreadLocal<MutableEntityDataChangeSet> preChangeset =
-            ThreadLocal.withInitial(MutableEntityDataChangeSet::new);
-    private static final ThreadLocal<MutableEntityDataChangeSet> postChangeset =
-            ThreadLocal.withInitial(MutableEntityDataChangeSet::new);
+    private static final Logger logger = LoggerFactory.getLogger(DefaultInternalEntityListener.class);
     private final Supplier<Collection<EntityChangeSetListener>> entityChangeSetListeners;
     private final Supplier<Collection<EntityChangeListener>> entityChangeListeners;
     private final Supplier<Collection<TransactionListener>> transactionListeners;
@@ -116,7 +130,13 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
             }
         }
 
-        final MutableEntityDataChangeSet cs = preChangeset.get();
+        final PendingChanges pending = currentPendingChanges();
+        if (pending == null)
+        {
+            return;
+        }
+
+        final MutableEntityDataChangeSet cs = pending.pre;
 
         if (!cs.isEmpty())
         {
@@ -128,7 +148,8 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
             }
         }
 
-        preChangeset.remove();
+        // Changes flushed from here on (for example by preDataChanged listeners) are only reported after commit
+        pending.pre = new MutableEntityDataChangeSet();
     }
 
     protected boolean shouldFlush()
@@ -146,22 +167,127 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     {
         for (TransactionListener listener : transactionListeners.get())
         {
-            listener.afterCommit(txn);
+            safely(listener, "afterCommit", () -> listener.afterCommit(txn));
         }
 
-        final MutableEntityDataChangeSet cs = postChangeset.get();
+        final PendingChanges pending = currentPendingChanges();
+        if (pending == null)
+        {
+            return;
+        }
+
+        final MutableEntityDataChangeSet cs = pending.post;
+        pending.discard();
 
         if (!cs.isEmpty())
         {
-            lazySetId(cs);
+            try
+            {
+                lazySetId(cs);
+            }
+            catch (RuntimeException exc)
+            {
+                logger.error("Dachs could not resolve entity ids after commit; postDataChanged is not called for this transaction. The transaction outcome is not affected.", exc);
+                return;
+            }
 
             for (EntityChangeSetListener listener : entityChangeSetListeners.get())
             {
-                listener.postDataChanged(cs);
+                // Each listener gets its own copy, so one listener cannot change what the others receive
+                safely(listener, "postDataChanged", () -> listener.postDataChanged(MutableEntityDataChangeSet.clone(cs)));
             }
         }
+    }
 
-        postChangeset.remove();
+    /**
+     * Runs a callback that happens after the outcome of the transaction is final. Its failure must neither reach the
+     * caller (who would believe committed data was lost, or see the real cause of a rollback replaced) nor stop
+     * the remaining listeners from being called.
+     */
+    private static void safely(Object listener, String callback, Runnable action)
+    {
+        try
+        {
+            action.run();
+        }
+        catch (RuntimeException | Error exc)
+        {
+            if (exc instanceof VirtualMachineError)
+            {
+                throw (VirtualMachineError) exc;
+            }
+            logger.error("Dachs listener {} failed in {}. The transaction outcome is not affected.", listener.getClass().getName(), callback, exc);
+        }
+    }
+
+    /**
+     * Returns the pending changes of the current transaction, or {@code null} if there are none.
+     */
+    private PendingChanges currentPendingChanges()
+    {
+        if (!TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            return null;
+        }
+
+        for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations())
+        {
+            if (synchronization instanceof PendingChanges pending && pending.owner() == this)
+            {
+                return pending;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the pending changes of the current transaction, creating them if needed, or {@code null} if there is
+     * no transaction with active synchronization to attach them to.
+     */
+    private PendingChanges pendingChangesForWrite()
+    {
+        final PendingChanges existing = currentPendingChanges();
+        if (existing != null)
+        {
+            return existing;
+        }
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            logger.debug("Entity change outside a transaction with active synchronization; it will not be part of any change set");
+            return null;
+        }
+
+        final PendingChanges created = new PendingChanges();
+        TransactionSynchronizationManager.registerSynchronization(created);
+        return created;
+    }
+
+    /**
+     * The changes of one transaction that have not yet been published. Registered as a synchronization so Spring
+     * suspends, resumes and discards it together with the transaction.
+     */
+    private final class PendingChanges implements TransactionSynchronization
+    {
+        private MutableEntityDataChangeSet pre = new MutableEntityDataChangeSet();
+        private MutableEntityDataChangeSet post = new MutableEntityDataChangeSet();
+
+        DefaultInternalEntityListener owner()
+        {
+            return DefaultInternalEntityListener.this;
+        }
+
+        void discard()
+        {
+            pre = new MutableEntityDataChangeSet();
+            post = new MutableEntityDataChangeSet();
+        }
+
+        @Override
+        public void afterCompletion(int status)
+        {
+            discard();
+        }
     }
 
     private void lazySetId(MutableEntityDataChangeSet cs)
@@ -310,8 +436,12 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     {
         if (isIgnored(entityData)) return;
 
-        preChangeset.get().getCreated().add(entityData);
-        postChangeset.get().getCreated().add(entityData);
+        final PendingChanges pending = pendingChangesForWrite();
+        if (pending != null)
+        {
+            pending.pre.getCreated().add(entityData);
+            pending.post.getCreated().add(entityData);
+        }
 
         for (EntityChangeListener listener : entityChangeListeners.get())
         {
@@ -324,8 +454,12 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     {
         if (isIgnored(entityData)) return;
 
-        preChangeset.get().getUpdated().add(entityData);
-        postChangeset.get().getUpdated().add(entityData);
+        final PendingChanges pending = pendingChangesForWrite();
+        if (pending != null)
+        {
+            pending.pre.getUpdated().add(entityData);
+            pending.post.getUpdated().add(entityData);
+        }
 
         for (EntityChangeListener listener : entityChangeListeners.get())
         {
@@ -340,8 +474,12 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
 
         setIdOnDataChange(entityData, entityData.getEntity(), true);
 
-        preChangeset.get().getDeleted().add(entityData);
-        postChangeset.get().getDeleted().add(entityData);
+        final PendingChanges pending = pendingChangesForWrite();
+        if (pending != null)
+        {
+            pending.pre.getDeleted().add(entityData);
+            pending.post.getDeleted().add(entityData);
+        }
 
         for (EntityChangeListener listener : entityChangeListeners.get())
         {
@@ -355,8 +493,12 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
         final Set<Object> flushed = new HashSet<>();
         entities.forEachRemaining(flushed::add);
 
-        setAutoIdsAfterFlush(preChangeset.get(), flushed);
-        setAutoIdsAfterFlush(postChangeset.get(), flushed);
+        final PendingChanges pending = currentPendingChanges();
+        if (pending != null)
+        {
+            setAutoIdsAfterFlush(pending.pre, flushed);
+            setAutoIdsAfterFlush(pending.post, flushed);
+        }
     }
 
     private void setAutoIdsAfterFlush(MutableEntityDataChangeSet cs, Collection<Object> flushed)
@@ -376,12 +518,9 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     @Override
     public void cleanup(Object txn)
     {
-        preChangeset.remove();
-        postChangeset.remove();
-
         for (TransactionListener listener : transactionListeners.get())
         {
-            listener.afterComplete(txn);
+            safely(listener, "afterComplete", () -> listener.afterComplete(txn));
         }
     }
 
@@ -390,21 +529,28 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     {
         for (TransactionListener listener : transactionListeners.get())
         {
-            listener.afterRollback(txn);
+            safely(listener, "afterRollback", () -> listener.afterRollback(txn));
         }
 
-        final MutableEntityDataChangeSet cs = preChangeset.get();
+        final PendingChanges pending = currentPendingChanges();
+        if (pending == null)
+        {
+            return;
+        }
+
+        final MutableEntityDataChangeSet cs = pending.pre;
+        pending.discard();
 
         for (EntityChangeListener listener : entityChangeListeners.get())
         {
             for (EntityDataChange e : cs.getCreated())
-                listener.rolledBackCreated(e);
+                safely(listener, "rolledBackCreated", () -> listener.rolledBackCreated(e));
 
             for (EntityDataChange e : cs.getUpdated())
-                listener.rolledBackUpdated(e);
+                safely(listener, "rolledBackUpdated", () -> listener.rolledBackUpdated(e));
 
             for (EntityDataChange e : cs.getDeleted())
-                listener.rolledBackDeleted(e);
+                safely(listener, "rolledBackDeleted", () -> listener.rolledBackDeleted(e));
         }
     }
 }

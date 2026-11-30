@@ -13,6 +13,7 @@ import org.springframework.boot.jpa.autoconfigure.JpaBaseConfiguration;
 import org.springframework.boot.jpa.autoconfigure.JpaProperties;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.vendor.AbstractJpaVendorAdapter;
 import org.springframework.orm.jpa.vendor.EclipseLinkJpaVendorAdapter;
@@ -22,12 +23,14 @@ import org.springframework.transaction.jta.JtaTransactionManager;
 import com.ethlo.dachs.CollectingEntityChangeListener;
 import com.ethlo.dachs.CollectingEntityChangeSetListener;
 import com.ethlo.dachs.test.model.Customer;
+import com.ethlo.dachs.test.support.TransactionTestConfiguration;
 import com.ethlo.dachs.test.repository.CustomerRepository;
 
 @SpringBootApplication
 @EnableTransactionManagement
 @EnableJpaRepositories(basePackageClasses = CustomerRepository.class)
 @EntityScan(basePackageClasses = Customer.class)
+@Import(TransactionTestConfiguration.class)
 public class EclipselinkCfg extends JpaBaseConfiguration
 {
     protected EclipselinkCfg(DataSource dataSource, JpaProperties properties, ObjectProvider<JtaTransactionManager> jtaTransactionManager)

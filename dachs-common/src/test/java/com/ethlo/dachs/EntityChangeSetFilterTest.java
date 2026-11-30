@@ -1,6 +1,9 @@
 package com.ethlo.dachs;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.Collections;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.util.StringUtils;
@@ -19,6 +22,43 @@ public class EntityChangeSetFilterTest
         cs.getCreated().add(new EntityDataChangeImpl(123, new DeprecatedEntityClass(), Collections.singletonList(new PropertyChange<>("id", Integer.class, null, 123))));
         filter.preDataChanged(cs);
         System.out.println(StringUtils.collectionToCommaDelimitedString(listener.getPreDataChangeSet().getCreated()));
+    }
+
+    @Test
+    public void testFilteringDoesNotModifyTheChangeSetPassedIn()
+    {
+        final CollectingEntityChangeSetListener listener = new CollectingEntityChangeSetListener();
+        final DefaultFilteredEntityChangeSetListener filter = new DefaultFilteredEntityChangeSetListener(listener,
+                e -> !(e instanceof DeprecatedEntityClass),
+                ch -> !ch.getKey().getName().equals("secret")
+        );
+
+        final MutableEntityDataChangeSet cs = new MutableEntityDataChangeSet();
+        cs.getCreated().add(new EntityDataChangeImpl(123, new DeprecatedEntityClass(), List.of(new PropertyChange<>("id", Integer.class, null, 123))));
+        cs.getCreated().add(new EntityDataChangeImpl(456, new Kept(), List.of(
+                new PropertyChange<>("id", Integer.class, null, 456),
+                new PropertyChange<>("secret", String.class, null, "s3cr3t"))));
+
+        filter.postDataChanged(cs);
+
+        final EntityDataChangeSet filtered = listener.getPostDataChangeSet();
+        assertThat(filtered.getCreated()).hasSize(1);
+        final EntityDataChange kept = filtered.getCreated().iterator().next();
+        assertThat(kept.getEntity()).isInstanceOf(Kept.class);
+        assertThat(kept.getPropertyChange("secret")).isEmpty();
+        assertThat(kept.getPropertyChange("id")).isPresent();
+
+        // The original is untouched
+        assertThat(cs.getCreated()).hasSize(2);
+        final EntityDataChange original = cs.getCreated().stream().filter(c -> c.getEntity() instanceof Kept).findFirst().orElseThrow();
+        assertThat(original.getPropertyChange("secret")).isPresent();
+    }
+
+    @SuppressWarnings("unused")
+    private static class Kept
+    {
+        private int id = 456;
+        private String secret = "s3cr3t";
     }
 
     @EntityListenerIgnore
