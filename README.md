@@ -25,8 +25,20 @@ All the different persistence frameworks have their different APIs for detecting
 ```
 
 ### Supported persistence frameworks
-* [Eclipselink - Setup guide](dachs-eclipselink)
+* [EclipseLink - Setup guide](dachs-eclipselink)
 * [Hibernate - Setup guide](dachs-hibernate)
+
+### Compatibility
+
+| | Supported and tested |
+|---|---|
+| Java | 17, 21, 25 |
+| Spring Boot | 4.0.x |
+| Hibernate ORM | 7.x, as managed by Spring Boot (tested with 7.2) |
+| EclipseLink | 5.0.x (tested with 5.0.2) |
+| Transaction manager | `NotifyingJpaTransactionManager` (a `JpaTransactionManager`), with transaction synchronization enabled (the default). JTA is not supported. |
+
+See the [changelog](CHANGELOG.md) for changes between releases.
 
 ### API
 The goal is to have a simple, but powerful API to get notifications of all changes to entities, that is `created`, `updated` and `deleted`.
@@ -43,13 +55,13 @@ public interface EntityChangeSetListener
 }
 ```
 
-Both methods gives you an [`EntityDataChangeSet`](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChangeSet.java) whichs holds all operations performed inside the transaction.
+Both methods gives you an [`EntityDataChangeSet`](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChangeSet.java) which holds all operations performed inside the transaction.
 ```java
 public interface EntityDataChangeSet
 {
-  List<EntityDataChange> getCreated();
-  List<EntityDataChange> getUpdated();
-  List<EntityDataChange> getDeleted();
+  Collection<EntityDataChange> getCreated();
+  Collection<EntityDataChange> getUpdated();
+  Collection<EntityDataChange> getDeleted();
   boolean isEmpty();
 }
 ```
@@ -66,7 +78,7 @@ public interface EntityDataChangeSet
 
 ##### Non-transactional listener
 
- [EntityChangeListener](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/EntityChangeListener.java)
+ [EntityChangeListener](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/EntityChangeListener.java)
 ```java
 public interface EntityChangeListener
 {
@@ -79,7 +91,7 @@ public interface EntityChangeListener
 }
 ```
 
-Using this simple listener, we get an [`EntityDataChange`](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChange.java) object for each operation on the entity.
+Using this simple listener, we get an [`EntityDataChange`](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChange.java) object for each operation on the entity.
 
 ##### Common for both trasactional and non-transactional
 ```java
@@ -87,12 +99,12 @@ public interface EntityDataChange
 {
   Serializable getId();
   Object getEntity();
-  List<PropertyChange<?>> getPropertyChanges();
+  Collection<PropertyChange<?>> getPropertyChanges();
   Optional<PropertyChange<?>> getPropertyChange(String propertyName);
 }
 ```
 
-Each `EntityDataChange` object holds a collection of [`PropertyChange`s](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/PropertyChange.java) that is the individual properties that has changed.
+Each `EntityDataChange` object holds a collection of [`PropertyChange`s](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/PropertyChange.java) that is the individual properties that has changed.
 
 ```java
 public interface PropertyChange<T>
