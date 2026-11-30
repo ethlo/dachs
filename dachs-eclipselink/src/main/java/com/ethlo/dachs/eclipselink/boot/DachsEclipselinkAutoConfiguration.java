@@ -1,6 +1,5 @@
 package com.ethlo.dachs.eclipselink.boot;
 
-import java.lang.reflect.Modifier;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -16,7 +15,6 @@ import org.springframework.util.function.SingletonSupplier;
 
 import com.ethlo.dachs.EntityChangeListener;
 import com.ethlo.dachs.EntityChangeSetListener;
-import com.ethlo.dachs.EntityListenerIgnore;
 import com.ethlo.dachs.InternalEntityListener;
 import com.ethlo.dachs.TransactionListener;
 import com.ethlo.dachs.eclipselink.EclipseLinkEntityEventListener;
@@ -24,6 +22,7 @@ import com.ethlo.dachs.eclipselink.EclipseLinkToSpringContextBridge;
 import com.ethlo.dachs.eclipselink.EclipselinkLazyIdExtractor;
 import com.ethlo.dachs.eclipselink.FlushAwareInternalEntityListener;
 import com.ethlo.dachs.jpa.DefaultInternalEntityListener;
+import com.ethlo.dachs.jpa.FieldFilters;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceUnitUtil;
@@ -63,10 +62,8 @@ public class DachsEclipselinkAutoConfiguration
                         SingletonSupplier.of(() -> resolveAndLog(transactionListenersProvider, "TransactionListener"))
                 )
                         .setLazyIdExtractor(new EclipselinkLazyIdExtractor(emf))
-                        .fieldFilter(field ->
-                                !Modifier.isStatic(field.getModifiers())
-                                        && field.getAnnotation(EntityListenerIgnore.class) == null
-                                        && !field.getName().startsWith("_persistence_"));
+                        .fieldFilter(FieldFilters.persistentFields()
+                                .and(field -> !field.getName().startsWith("_persistence_")));
 
         internalEntityListener.setFlush(forceFlush);
 

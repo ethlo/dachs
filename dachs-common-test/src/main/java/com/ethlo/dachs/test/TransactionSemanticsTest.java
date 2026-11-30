@@ -161,10 +161,7 @@ public class TransactionSemanticsTest extends AbstractDataRepositoryTest
         // hits a stale version
         failing.onPreDataChanged(() ->
         {
-            // Refresh first: a provider's shared cache may still hold the row from an earlier test
-            final Customer existing = em.find(Customer.class, 1L);
-            em.refresh(existing);
-            existing.setFirstName("Stale");
+            em.find(Customer.class, 1L).setFirstName("Stale");
             new JdbcTemplate(dataSource).update("UPDATE customer SET version = version + 1 WHERE id = 1");
         });
 
@@ -181,6 +178,39 @@ public class TransactionSemanticsTest extends AbstractDataRepositoryTest
         assertThat(entityListener.getRollbackCreated())
                 .extracting(c -> ((Customer) c.getEntity()).getFirstName())
                 .containsExactly("Never");
+    }
+
+    @Test
+    public void entityUpdatedInSeveralFlushesIsReportedOnce()
+    {
+        txTpl.executeWithoutResult(t ->
+        {
+            final Customer customer = customerRepository.findById(1L).orElseThrow();
+            customer.setFirstName("First");
+            em.flush();
+            customer.setFirstName("Second");
+            customer.setLastName("Changed");
+            em.flush();
+        });
+
+        assertThat(recording.getPost()).hasSize(1);
+        final Collection<EntityDataChange> updated = recording.getPost().get(0).getUpdated();
+        assertThat(updated).hasSize(1);
+        final EntityDataChange change = updated.iterator().next();
+        assertThat(change.getId()).isEqualTo(1L);
+        assertMatch(change.getPropertyChange("firstName").orElseThrow(), "firstName", String.class, "Hugh", "Second");
+        assertMatch(change.getPropertyChange("lastName").orElseThrow(), "lastName", String.class, "Jackman", "Changed");
+    }
+
+    @Test
+    public void nonPersistentFieldsAreNotReported()
+    {
+        txTpl.executeWithoutResult(t -> customerRepository.save(new Customer("Not", "Transient")));
+
+        final EntityDataChange created = customerChange(recording.getPost().get(0).getCreated());
+        assertThat(created.getPropertyChange("displayName")).isEmpty();
+        assertThat(created.getPropertyChange("sessionToken")).isEmpty();
+        assertThat(created.getPropertyChange("firstName")).isPresent();
     }
 
     @Test

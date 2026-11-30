@@ -42,6 +42,9 @@ public abstract class AbstractDataRepositoryTest
     public void txnTpl()
     {
         this.txTpl = new TransactionTemplate(txnManager);
+
+        // init.sql resets the database before each test, so a shared (second-level) cache would hold stale rows
+        em.getEntityManagerFactory().getCache().evictAll();
     }
 
     protected EntityDataChange getById(Collection<EntityDataChange> changes, Class<?> type, Serializable id)
