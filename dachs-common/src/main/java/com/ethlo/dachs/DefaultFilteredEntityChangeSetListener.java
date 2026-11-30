@@ -11,7 +11,10 @@ import java.util.function.Predicate;
 import com.ethlo.dachs.util.ReflectionUtil;
 
 /**
- * Allows the specification of an entity and field filter for the change events
+ * Allows the specification of an entity and field filter for the change events.
+ * <p>
+ * The delegate receives a filtered copy; the change set passed in is never modified, so other listeners are not
+ * affected by the filter.
  */
 public class DefaultFilteredEntityChangeSetListener implements FilteredEntityChangeSetListener
 {
@@ -26,11 +29,13 @@ public class DefaultFilteredEntityChangeSetListener implements FilteredEntityCha
         this.fieldFilter = fieldFilter;
     }
 
-    private void filter(EntityDataChangeSet changeset)
+    private EntityDataChangeSet filter(EntityDataChangeSet changeset)
     {
-        filter(changeset.getCreated());
-        filter(changeset.getUpdated());
-        filter(changeset.getDeleted());
+        final EntityDataChangeSet copy = MutableEntityDataChangeSet.clone(changeset);
+        filter(copy.getCreated());
+        filter(copy.getUpdated());
+        filter(copy.getDeleted());
+        return copy;
     }
 
     private void filter(Collection<EntityDataChange> changes)
@@ -75,13 +80,11 @@ public class DefaultFilteredEntityChangeSetListener implements FilteredEntityCha
 
     public void preDataChanged(EntityDataChangeSet changeset)
     {
-        filter(changeset);
-        delegate.preDataChanged(changeset);
+        delegate.preDataChanged(filter(changeset));
     }
 
     public void postDataChanged(EntityDataChangeSet changeset)
     {
-        filter(changeset);
-        delegate.postDataChanged(changeset);
+        delegate.postDataChanged(filter(changeset));
     }
 }
