@@ -88,7 +88,7 @@ public class IdentityUtil
             return null;
         }
         final List<Object> tmp = new LinkedList<>();
-        coll.forEach(e-> tmp.add(transform(e.getClass(), e)));
+        coll.forEach(e -> tmp.add(e != null ? transform(e.getClass(), e) : null));
         return tmp;
     }
     
@@ -99,7 +99,7 @@ public class IdentityUtil
             return null;
         }
         final Map<Object, Object> tmp = new LinkedHashMap<>();
-        map.forEach((key, value) -> tmp.put(key, transform(value.getClass(), value)));
+        map.forEach((key, value) -> tmp.put(key, value != null ? transform(value.getClass(), value) : null));
         return tmp;
     }
 

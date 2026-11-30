@@ -50,9 +50,6 @@ public class TransactionTestConfiguration
     /**
      * Drops every {@link Product} change and every {@code lastName} property. Runs early, so if it changed the shared
      * change set, later listeners would lose those changes too.
-     * <p>
-     * Only entities from the shared test model pass, because the field filter needs each property to have a field of
-     * the same name, which vendor-specific test entities (such as property-access ones) may not have.
      */
     public static class CustomerFilteringListener extends DefaultFilteredEntityChangeSetListener implements Ordered
     {
@@ -60,7 +57,7 @@ public class TransactionTestConfiguration
 
         public CustomerFilteringListener(CollectingEntityChangeSetListener delegate)
         {
-            super(delegate, e -> e.getClass().getPackage() == Product.class.getPackage() && !(e instanceof Product), f -> !f.getKey().getName().equals("lastName"));
+            super(delegate, e -> !(e instanceof Product), f -> !f.getKey().getName().equals("lastName"));
             this.delegate = delegate;
         }
 

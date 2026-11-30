@@ -97,7 +97,7 @@ public class EclipseLinkEntityEventListener implements EntityEventListener<Descr
             final Class<?> attrType = accessor.getPropertyType(attrName);
 
             final Field field = ReflectionUtils.findField(objectClass, change.getAttribute());
-            if (fieldFilter != null && !fieldFilter.test(field))
+            if (field != null && fieldFilter != null && !fieldFilter.test(field))
             {
                 continue;
             }

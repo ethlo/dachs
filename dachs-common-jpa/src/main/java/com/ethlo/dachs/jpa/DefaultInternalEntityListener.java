@@ -472,7 +472,10 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
     {
         if (isIgnored(entityData)) return;
 
-        setIdOnDataChange(entityData, entityData.getEntity(), true);
+        if (lazyIdExtractor != null)
+        {
+            setIdOnDataChange(entityData, entityData.getEntity(), true);
+        }
 
         final PendingChanges pending = pendingChangesForWrite();
         if (pending != null)
@@ -538,7 +541,9 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
             return;
         }
 
-        final MutableEntityDataChangeSet cs = pending.pre;
+        // Everything this transaction changed, including changes already announced to preDataChanged when the
+        // commit itself failed
+        final MutableEntityDataChangeSet cs = pending.post;
         pending.discard();
 
         for (EntityChangeListener listener : entityChangeListeners.get())

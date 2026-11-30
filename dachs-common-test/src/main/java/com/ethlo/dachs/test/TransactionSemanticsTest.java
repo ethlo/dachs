@@ -7,14 +7,18 @@ import java.util.Collection;
 import java.util.Currency;
 import java.util.List;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ethlo.dachs.CollectingEntityChangeListener;
 import com.ethlo.dachs.EntityDataChange;
 import com.ethlo.dachs.EntityDataChangeSet;
 import com.ethlo.dachs.test.model.Customer;
@@ -44,6 +48,12 @@ public class TransactionSemanticsTest extends AbstractDataRepositoryTest
     @Autowired
     protected EntityManagerFactory emf;
 
+    @Autowired
+    protected CollectingEntityChangeListener entityListener;
+
+    @Autowired
+    protected DataSource dataSource;
+
     private TransactionTemplate requiresNew;
 
     @BeforeEach
@@ -52,6 +62,7 @@ public class TransactionSemanticsTest extends AbstractDataRepositoryTest
         recording.clear();
         failing.reset();
         filtering.getDelegate().clear();
+        entityListener.clear();
         requiresNew = new TransactionTemplate(txnManager);
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -141,6 +152,35 @@ public class TransactionSemanticsTest extends AbstractDataRepositoryTest
         assertThat(createdFirstNames(recording.getPre().get(0))).containsExactly("Mine");
         assertThat(recording.getPost()).hasSize(1);
         assertThat(createdFirstNames(recording.getPost().get(0))).containsExactly("Mine");
+    }
+
+    @Test
+    public void failedCommitReportsAllChangesAsRolledBack()
+    {
+        // Makes the commit itself fail after preDataChanged: the update of customer 1 is flushed at commit and
+        // hits a stale version
+        failing.onPreDataChanged(() ->
+        {
+            // Refresh first: a provider's shared cache may still hold the row from an earlier test
+            final Customer existing = em.find(Customer.class, 1L);
+            em.refresh(existing);
+            existing.setFirstName("Stale");
+            new JdbcTemplate(dataSource).update("UPDATE customer SET version = version + 1 WHERE id = 1");
+        });
+
+        assertThatThrownBy(() -> txTpl.executeWithoutResult(t ->
+        {
+            customerRepository.save(new Customer("Never", "Committed"));
+            em.flush();
+        })).isInstanceOf(RuntimeException.class);
+
+        assertThat(customerRepository.findByLastName("Committed")).isEmpty();
+        assertThat(recording.getPre()).hasSize(1);
+        assertThat(recording.getPost()).isEmpty();
+        assertThat(failing.getAfterRollbackCalls()).isEqualTo(1);
+        assertThat(entityListener.getRollbackCreated())
+                .extracting(c -> ((Customer) c.getEntity()).getFirstName())
+                .containsExactly("Never");
     }
 
     @Test

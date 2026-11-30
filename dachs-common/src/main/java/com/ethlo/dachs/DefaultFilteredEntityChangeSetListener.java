@@ -15,6 +15,10 @@ import com.ethlo.dachs.util.ReflectionUtil;
  * <p>
  * The delegate receives a filtered copy; the change set passed in is never modified, so other listeners are not
  * affected by the filter.
+ * <p>
+ * The field filter is only applied to properties backed by a field of the same name. A property without such a
+ * field (for example a property-access entity whose getter is named differently from its field) is kept, the
+ * same way the vendor modules treat it.
  */
 public class DefaultFilteredEntityChangeSetListener implements FilteredEntityChangeSetListener
 {
@@ -56,8 +60,8 @@ public class DefaultFilteredEntityChangeSetListener implements FilteredEntityCha
                 { 
                     final PropertyChange<?> propChange = propChangeIter.next();
                     final String propName = propChange.getPropertyName();
-                    final Field field = ReflectionUtil.getField(entity.getClass(), propName);
-                    if (fieldFilter != null && !fieldFilter.test(new AbstractMap.SimpleEntry<>(field, propChange)))
+                    final Field field = ReflectionUtil.findField(entity.getClass(), propName);
+                    if (field != null && fieldFilter != null && !fieldFilter.test(new AbstractMap.SimpleEntry<>(field, propChange)))
                     {
                         propChangeIter.remove();
                     }

@@ -26,7 +26,7 @@ public class EntityUtil
             ReflectionUtils.doWithFields(target.getClass(), field ->
             {
                 final String fieldName = field.getName();
-                if (!fieldMap.containsKey(fieldName) && fieldFilter.test(field))
+                if (!fieldMap.containsKey(fieldName) && (fieldFilter == null || fieldFilter.test(field)))
                 {
                     field.setAccessible(true);
                     fieldMap.put(fieldName, field);
