@@ -22,6 +22,7 @@ If your application defines its own transaction manager, Dachs will not add a se
 |---|---|---|
 | `com.ethlo.dachs.hibernate.enabled` | `true` | Set to `false` to switch Dachs off. |
 | `com.ethlo.dachs.hibernate.explicit-flush` | `true` | Flush the entity manager before commit, so every change is reported to `preDataChanged`. |
+| `com.ethlo.dachs.transaction-manager-check` | `fail` | If `EntityChangeSetListener` or `TransactionListener` beans exist but no `NotifyingJpaTransactionManager` runs the transactions (or the bean named `transactionManager` is another type), startup fails, because those listeners would never be called. Set to `warn` to only log it, or `off`. |
 
 ### 3. Register one or more listeners
 ```java
