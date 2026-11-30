@@ -4,11 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.Serializable;
 import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,8 +32,13 @@ public abstract class AbstractDataRepositoryTest
     @PersistenceContext
     protected EntityManager em;
 
+    private static final Set<String> INIT_SQL_TABLES = Set.of("customer", "customer_tags", "order_line", "product", "product_order");
+
     @Autowired
     protected PlatformTransactionManager txnManager;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     protected CustomerRepository customerRepository;
@@ -43,7 +53,24 @@ public abstract class AbstractDataRepositoryTest
     {
         this.txTpl = new TransactionTemplate(txnManager);
 
-        // init.sql resets the database before each test, so a shared (second-level) cache would hold stale rows
+        // init.sql recreates its own tables before each test. Empty the tables the JPA provider created as well, so
+        // no test sees rows left by another
+        final JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        final List<String> providerTables = jdbc.queryForList(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'PUBLIC' AND table_type = 'BASE TABLE'", String.class);
+        jdbc.execute("SET REFERENTIAL_INTEGRITY FALSE");
+        try
+        {
+            providerTables.stream()
+                    .filter(table -> !INIT_SQL_TABLES.contains(table.toLowerCase(Locale.ROOT)))
+                    .forEach(table -> jdbc.execute("DELETE FROM \"" + table + "\""));
+        }
+        finally
+        {
+            jdbc.execute("SET REFERENTIAL_INTEGRITY TRUE");
+        }
+
+        // The database changed underneath the provider, so a shared (second-level) cache would hold stale rows
         em.getEntityManagerFactory().getCache().evictAll();
     }
 

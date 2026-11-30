@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.util.StringUtils;
 
 public class EntityChangeSetFilterTest
 {
@@ -21,7 +20,10 @@ public class EntityChangeSetFilterTest
         final MutableEntityDataChangeSet cs = new MutableEntityDataChangeSet();
         cs.getCreated().add(new EntityDataChangeImpl(123, new DeprecatedEntityClass(), Collections.singletonList(new PropertyChange<>("id", Integer.class, null, 123))));
         filter.preDataChanged(cs);
-        System.out.println(StringUtils.collectionToCommaDelimitedString(listener.getPreDataChangeSet().getCreated()));
+
+        // Neither the entity class nor the field carries @Deprecated, so nothing is filtered out
+        assertThat(listener.getPreDataChangeSet().getCreated()).hasSize(1);
+        assertThat(listener.getPreDataChangeSet().getCreated().iterator().next().getPropertyChange("id")).isPresent();
     }
 
     @Test

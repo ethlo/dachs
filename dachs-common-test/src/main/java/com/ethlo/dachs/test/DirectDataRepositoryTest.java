@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 
 import com.ethlo.dachs.CollectingEntityChangeListener;
 import com.ethlo.dachs.EntityDataChange;
@@ -33,7 +32,6 @@ public class DirectDataRepositoryTest extends AbstractDataRepositoryTest
         listener.clear();
     }
 
-    @DirtiesContext
     @Test
     public void testCreate()
     {
@@ -76,17 +74,18 @@ public class DirectDataRepositoryTest extends AbstractDataRepositoryTest
         assertThat(createChangesM1.size()).isEqualTo(6);
         assertMatch(createChangesM1.get(0), "categories", Map.class, null, Collections.emptyMap());
         assertMatch(createChangesM1.get(1), "firstName", String.class, null, "Joe");
-        assertMatch(createChangesM1.get(2), "id", Long.class, null, 5L);
+        assertMatch(createChangesM1.get(2), "id", Long.class, null, joeId.get());
         assertMatch(createChangesM1.get(3), "lastName", String.class, null, "Cocker");
-        assertMatch(createChanges1.get(4), "orders", Collection.class, null, new ArrayList<>());
-        assertMatch(createChanges1.get(5), "tags", Set.class, null, new LinkedList<>());
+        assertMatch(createChangesM1.get(4), "orders", Collection.class, null, new ArrayList<>());
+        assertMatch(createChangesM1.get(5), "tags", Set.class, null, new LinkedList<>());
     }
 
     @Test
     public void testUpdateNoChanges()
     {
-        customerRepository.findById(1L);
-        assertThat(true).isTrue();
+        customerRepository.findById(1L).orElseThrow();
+        assertThat(listener.getPreUpdated()).isEmpty();
+        assertThat(listener.getPostUpdated()).isEmpty();
     }
 
     @Test
