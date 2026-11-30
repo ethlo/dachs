@@ -2,8 +2,10 @@ package com.ethlo.dachs.eclipselink.boot;
 
 import java.util.List;
 
+import org.eclipse.persistence.jpa.JpaEntityManagerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -24,6 +26,7 @@ import com.ethlo.dachs.eclipselink.FlushAwareInternalEntityListener;
 import com.ethlo.dachs.jpa.DefaultInternalEntityListener;
 import com.ethlo.dachs.jpa.FieldFilters;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
+import com.ethlo.dachs.jpa.TransactionManagerVerifier;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceUnitUtil;
 
@@ -44,6 +47,14 @@ public class DachsEclipselinkAutoConfiguration
             InternalEntityListener internalEntityListener)
     {
         return new NotifyingJpaTransactionManager(internalEntityListener);
+    }
+
+    @Bean
+    public static TransactionManagerVerifier dachsTransactionManagerVerifier(
+            ListableBeanFactory beanFactory,
+            @Value("${" + TransactionManagerVerifier.MODE_PROPERTY + ":fail}") String mode)
+    {
+        return new TransactionManagerVerifier(beanFactory, mode);
     }
 
     @ConditionalOnMissingBean(value = InternalEntityListener.class)
@@ -76,7 +87,8 @@ public class DachsEclipselinkAutoConfiguration
                         internalEntityListener
                 );
 
-        EclipseLinkToSpringContextBridge.setEntityChangeListener(handler);
+        // Scoped to this persistence unit's session, so other contexts or persistence units keep their own handler
+        EclipseLinkToSpringContextBridge.setEntityChangeListener(emf.unwrap(JpaEntityManagerFactory.class).getServerSession(), handler);
 
         return internalEntityListener;
     }

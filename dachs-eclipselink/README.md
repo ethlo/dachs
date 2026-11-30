@@ -19,6 +19,29 @@ This the the [Dachs](https://github.com/ethlo/dachs) module for EclipseLink.
 spring.jpa.properties.eclipselink.session.customizer=com.ethlo.dachs.eclipselink.DachsSessionCustomizer
 ```
 
+Dachs registers a `NotifyingJpaTransactionManager` named `transactionManager`, unless the application already defines a `NotifyingJpaTransactionManager`. If your configuration extends Spring Boot's `JpaBaseConfiguration`, it already defines a `transactionManager` bean; override that method to return a `NotifyingJpaTransactionManager`:
+
+```java
+// InternalEntityListener is provided by the Dachs auto-configuration
+@Autowired
+private ObjectProvider<InternalEntityListener> internalEntityListener;
+
+// Declare the NotifyingJpaTransactionManager return type, so Dachs can see it and does not add its own
+@Override
+@Bean
+public NotifyingJpaTransactionManager transactionManager(ObjectProvider<TransactionManagerCustomizers> customizers)
+{
+    final NotifyingJpaTransactionManager transactionManager = new NotifyingJpaTransactionManager(internalEntityListener.getObject());
+    customizers.ifAvailable(c -> c.customize(transactionManager));
+    return transactionManager;
+}
+```
+
+| Property | Default | Description |
+|---|---|---|
+| `com.ethlo.dachs.eclipselink.explicit-flush` | `true` | Flush the entity manager before commit, so every change is reported to `preDataChanged`. |
+| `com.ethlo.dachs.transaction-manager-check` | `fail` | If `EntityChangeSetListener` or `TransactionListener` beans exist but no `NotifyingJpaTransactionManager` runs the transactions (or the bean named `transactionManager` is another type), startup fails, because those listeners would never be called. Set to `warn` to only log it, or `off`. |
+
 ### 3. Register one or more listeners
 ```java
 @Bean

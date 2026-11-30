@@ -7,6 +7,7 @@ import javax.sql.DataSource;
 import org.hibernate.SessionFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -30,6 +31,7 @@ import com.ethlo.dachs.hibernate.HibernateLazyIdExtractor;
 import com.ethlo.dachs.jpa.DefaultInternalEntityListener;
 import com.ethlo.dachs.jpa.FieldFilters;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
+import com.ethlo.dachs.jpa.TransactionManagerVerifier;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 
@@ -59,6 +61,14 @@ public class DachsHibernateAutoConfiguration
     public static NotifyingJpaTransactionManager transactionManager(InternalEntityListener internalEntityListener)
     {
         return new NotifyingJpaTransactionManager(internalEntityListener);
+    }
+
+    @Bean
+    public static TransactionManagerVerifier dachsTransactionManagerVerifier(
+            ListableBeanFactory beanFactory,
+            @Value("${" + TransactionManagerVerifier.MODE_PROPERTY + ":fail}") String mode)
+    {
+        return new TransactionManagerVerifier(beanFactory, mode);
     }
 
     @ConditionalOnMissingBean(value = InternalEntityListener.class)
