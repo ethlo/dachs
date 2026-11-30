@@ -7,12 +7,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.AutoConfigureBefore;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.util.function.SingletonSupplier;
 
 import com.ethlo.dachs.EntityChangeListener;
@@ -29,11 +28,10 @@ import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceUnitUtil;
 
-@Configuration
+@AutoConfiguration(before = TransactionAutoConfiguration.class)
 @ConditionalOnProperty(
         name = "spring.jpa.properties.eclipselink.session.customizer",
         havingValue = "com.ethlo.dachs.eclipselink.DachsSessionCustomizer")
-@AutoConfigureBefore(TransactionAutoConfiguration.class)
 public class DachsEclipselinkAutoConfiguration
 {
     private static final Logger logger = LoggerFactory.getLogger(DachsEclipselinkAutoConfiguration.class);
