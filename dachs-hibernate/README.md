@@ -14,7 +14,9 @@ This is the [Dachs](https://github.com/ethlo/dachs) module for Hibernate ORM (te
 ```
 
 ### 2. Spring Boot auto-configuration
-No configuration is required. When Hibernate is on the classpath, `DachsHibernateAutoConfiguration` registers Dachs as a listener for Hibernate's insert, update and delete events and installs a `NotifyingJpaTransactionManager`.
+No configuration is required. Under the same conditions as Spring Boot's own Hibernate JPA auto-configuration, `DachsHibernateAutoConfiguration` registers Dachs as a listener for Hibernate's insert, update and delete events and installs a `NotifyingJpaTransactionManager`.
+
+If your application defines its own transaction manager, Dachs will not add a second one. In that case, make it a `NotifyingJpaTransactionManager`, or the transactional `EntityChangeSetListener` callbacks will not fire.
 
 | Property | Default | Description |
 |---|---|---|

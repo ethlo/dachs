@@ -16,6 +16,8 @@ import com.ethlo.dachs.CollectingEntityChangeSetListener;
 import com.ethlo.dachs.EntityDataChange;
 import com.ethlo.dachs.PropertyChange;
 import com.ethlo.dachs.hibernate.HibernateEntityEventListener;
+import com.ethlo.dachs.hibernate.HibernateEventListenerRegistrar;
+import com.ethlo.dachs.hibernate.test.model.Account;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
 import com.ethlo.dachs.test.AbstractDataRepositoryTest;
 import com.ethlo.dachs.test.model.Customer;
@@ -47,6 +49,25 @@ public class HibernateSpecificTest extends AbstractDataRepositoryTest
     {
         assertThat(txnManager).isInstanceOf(NotifyingJpaTransactionManager.class);
         assertThat(context.getBeansOfType(HibernateEntityEventListener.class)).hasSize(1);
+        assertThat(context.getBean(HibernateEventListenerRegistrar.class).isRegistered()).isTrue();
+    }
+
+    @Test
+    public void propertyAccessUpdateIsReported()
+    {
+        final Long id = txTpl.execute(t ->
+        {
+            final Account account = new Account("old");
+            em.persist(account);
+            return account.getId();
+        });
+
+        txTpl.executeWithoutResult(t -> em.find(Account.class, id).setName("new"));
+
+        final EntityDataChange updated = getById(setListener.getPostDataChangeSet().getUpdated(), Account.class, id);
+        final List<PropertyChange<?>> changes = new ArrayList<>(updated.getPropertyChanges());
+        assertThat(changes).hasSize(1);
+        assertMatch(changes.get(0), "name", String.class, "old", "new");
     }
 
     @Test

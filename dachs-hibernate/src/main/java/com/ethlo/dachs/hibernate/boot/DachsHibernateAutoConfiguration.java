@@ -3,6 +3,8 @@ package com.ethlo.dachs.hibernate.boot;
 import java.lang.reflect.Modifier;
 import java.util.List;
 
+import javax.sql.DataSource;
+
 import org.hibernate.SessionFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,8 +14,11 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.transaction.TransactionManager;
 import org.springframework.util.function.SingletonSupplier;
 
 import com.ethlo.dachs.EntityChangeListener;
@@ -26,16 +31,22 @@ import com.ethlo.dachs.hibernate.HibernateEventListenerRegistrar;
 import com.ethlo.dachs.hibernate.HibernateLazyIdExtractor;
 import com.ethlo.dachs.jpa.DefaultInternalEntityListener;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 
 /**
- * Wires Dachs into Hibernate ORM. Active whenever Hibernate is on the classpath, unless
- * {@code com.ethlo.dachs.hibernate.enabled=false}.
+ * Wires Dachs into Hibernate ORM. Active under the same conditions as Spring Boot's own Hibernate JPA
+ * auto-configuration, unless {@code com.ethlo.dachs.hibernate.enabled=false}.
+ * <p>
+ * Backs off from installing its transaction manager if the application already defines one. Commit and rollback
+ * notifications require that transaction manager to be a {@link NotifyingJpaTransactionManager}.
  */
 @AutoConfiguration(
         before = TransactionAutoConfiguration.class,
-        beforeName = "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration")
-@ConditionalOnClass(SessionFactory.class)
+        beforeName = "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration",
+        afterName = "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
+@ConditionalOnClass({SessionFactory.class, LocalContainerEntityManagerFactoryBean.class, EntityManager.class})
+@ConditionalOnSingleCandidate(DataSource.class)
 @ConditionalOnProperty(name = "com.ethlo.dachs.hibernate.enabled", havingValue = "true", matchIfMissing = true)
 public class DachsHibernateAutoConfiguration
 {
@@ -44,7 +55,7 @@ public class DachsHibernateAutoConfiguration
     @Value("${com.ethlo.dachs.hibernate.explicit-flush:true}")
     private boolean forceFlush;
 
-    @ConditionalOnMissingBean(value = NotifyingJpaTransactionManager.class)
+    @ConditionalOnMissingBean(TransactionManager.class)
     @Bean
     public static NotifyingJpaTransactionManager transactionManager(InternalEntityListener internalEntityListener)
     {
@@ -72,11 +83,17 @@ public class DachsHibernateAutoConfiguration
                 .setFlush(forceFlush);
     }
 
-    @ConditionalOnMissingBean(value = HibernateEntityEventListener.class)
+    @ConditionalOnMissingBean(HibernateEntityEventListener.class)
     @Bean
-    public HibernateEntityEventListener hibernateEntityEventListener(EntityManagerFactory emf, InternalEntityListener internalEntityListener)
+    public HibernateEntityEventListener hibernateEntityEventListener(InternalEntityListener internalEntityListener)
     {
-        return HibernateEventListenerRegistrar.register(emf, internalEntityListener);
+        return new HibernateEntityEventListener(internalEntityListener);
+    }
+
+    @Bean
+    public HibernateEventListenerRegistrar hibernateEventListenerRegistrar(EntityManagerFactory emf, HibernateEntityEventListener listener)
+    {
+        return new HibernateEventListenerRegistrar(emf, listener);
     }
 
     private <T> List<T> resolveAndLog(ObjectProvider<T> provider, String listenerType)

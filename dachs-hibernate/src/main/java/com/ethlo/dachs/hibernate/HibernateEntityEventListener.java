@@ -118,14 +118,16 @@ public class HibernateEntityEventListener implements
         {
             final String propertyName = propertyNames[i];
             final Field field = ReflectionUtils.findField(entity.getClass(), propertyName);
-            if (field == null || !fieldFilter.test(field))
+            if (field != null && !fieldFilter.test(field))
             {
                 continue;
             }
 
+            // A property-access mapping may have no field with the property's name; fall back to Hibernate's type
+            final Class<?> propertyType = field != null ? field.getType() : persister.getPropertyTypes()[i].getReturnedClass();
             final Object oldValue = oldState != null ? oldState[i] : null;
             final Object newValue = state[i];
-            entityUtil.extractSingle(propertyName, field.getType(), oldValue, newValue, changes);
+            entityUtil.extractSingle(propertyName, propertyType, oldValue, newValue, changes);
         }
         return changes;
     }
