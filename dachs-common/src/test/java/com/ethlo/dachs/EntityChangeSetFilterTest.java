@@ -54,6 +54,28 @@ public class EntityChangeSetFilterTest
         assertThat(original.getPropertyChange("secret")).isPresent();
     }
 
+    @Test
+    public void testPropertyWithoutMatchingFieldIsKept()
+    {
+        final CollectingEntityChangeSetListener listener = new CollectingEntityChangeSetListener();
+        final DefaultFilteredEntityChangeSetListener filter = new DefaultFilteredEntityChangeSetListener(listener,
+                e -> true,
+                ch -> !ch.getKey().getName().equals("secret")
+        );
+
+        // Like a property-access entity whose property is named differently from its backing field
+        final MutableEntityDataChangeSet cs = new MutableEntityDataChangeSet();
+        cs.getUpdated().add(new EntityDataChangeImpl(456, new Kept(), List.of(
+                new PropertyChange<>("displayName", String.class, "old", "new"),
+                new PropertyChange<>("secret", String.class, "a", "b"))));
+
+        filter.postDataChanged(cs);
+
+        final EntityDataChange filtered = listener.getPostDataChangeSet().getUpdated().iterator().next();
+        assertThat(filtered.getPropertyChange("displayName")).isPresent();
+        assertThat(filtered.getPropertyChange("secret")).isEmpty();
+    }
+
     @SuppressWarnings("unused")
     private static class Kept
     {

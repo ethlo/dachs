@@ -1,6 +1,8 @@
 package com.ethlo.dachs.test.support;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.core.Ordered;
 
@@ -16,6 +18,8 @@ public final class FailingListeners
 {
     private final AtomicBoolean failPostDataChanged = new AtomicBoolean();
     private final AtomicBoolean failTransactionListener = new AtomicBoolean();
+    private final AtomicReference<Runnable> preDataChangedAction = new AtomicReference<>();
+    private final AtomicInteger afterRollbackCalls = new AtomicInteger();
 
     public void failPostDataChanged(boolean fail)
     {
@@ -27,10 +31,25 @@ public final class FailingListeners
         failTransactionListener.set(fail);
     }
 
+    /**
+     * Runs the action (once) inside the next {@code preDataChanged} call, for example to make the commit itself fail.
+     */
+    public void onPreDataChanged(Runnable action)
+    {
+        preDataChangedAction.set(action);
+    }
+
+    public int getAfterRollbackCalls()
+    {
+        return afterRollbackCalls.get();
+    }
+
     public void reset()
     {
         failPostDataChanged.set(false);
         failTransactionListener.set(false);
+        preDataChangedAction.set(null);
+        afterRollbackCalls.set(0);
     }
 
     public EntityChangeSetListener changeSetListener()
@@ -45,6 +64,16 @@ public final class FailingListeners
 
     private final class FailingChangeSetListener implements EntityChangeSetListener, Ordered
     {
+        @Override
+        public void preDataChanged(EntityDataChangeSet changeset)
+        {
+            final Runnable action = preDataChangedAction.getAndSet(null);
+            if (action != null)
+            {
+                action.run();
+            }
+        }
+
         @Override
         public void postDataChanged(EntityDataChangeSet changeset)
         {
@@ -66,6 +95,7 @@ public final class FailingListeners
         @Override
         public void afterRollback(Object txn)
         {
+            afterRollbackCalls.incrementAndGet();
             fail("afterRollback");
         }
 

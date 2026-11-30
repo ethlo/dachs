@@ -43,6 +43,31 @@ public class ReflectionUtil
         return fields;
     }
     
+    /**
+     * Finds a field declared by the type or one of its superclasses.
+     *
+     * @return the field, or {@code null} if there is none with that name
+     */
+    public static Field findField(Class<?> type, String fieldName)
+    {
+        for (Class<?> c = type; c != null; c = c.getSuperclass())
+        {
+            try
+            {
+                return c.getDeclaredField(fieldName);
+            }
+            catch (NoSuchFieldException exc)
+            {
+                // Ignored
+            }
+            catch (SecurityException exc)
+            {
+                throw new RuntimeSecurityException(exc);
+            }
+        }
+        return null;
+    }
+
     public static Field getField(Class<?> type, String fieldName) throws RuntimeNoSuchFieldException
     {
         for (Class<?> c = type; c != null; c = c.getSuperclass())
