@@ -80,6 +80,9 @@ public class CollectingEntityChangeListener implements EntityChangeListener
         this.postCreated.clear();
         this.postUpdated.clear();
         this.postDeleted.clear();
+        this.rollbackCreated.clear();
+        this.rollbackUpdated.clear();
+        this.rollbackDeleted.clear();
     }
 
     public List<EntityDataChange> getPreCreated()

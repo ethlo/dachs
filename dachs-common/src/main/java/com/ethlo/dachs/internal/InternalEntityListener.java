@@ -1,11 +1,17 @@
-package com.ethlo.dachs;
+package com.ethlo.dachs.internal;
 
 import java.lang.reflect.Field;
 import java.util.Iterator;
 import java.util.function.Predicate;
 
+import com.ethlo.dachs.EntityDataChange;
+
 /**
- * Listener used for bridging events from the persistence framework implementation to Dachs
+ * Listener used for bridging events from the persistence framework implementation to Dachs.
+ * <p>
+ * This is not part of the public API: it can change in any release. Application code listens with
+ * {@link com.ethlo.dachs.EntityChangeListener}, {@link com.ethlo.dachs.EntityChangeSetListener} or
+ * {@link com.ethlo.dachs.TransactionListener}.
  */
 public interface InternalEntityListener
 {

@@ -2,13 +2,11 @@ package com.ethlo.dachs;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
-import jakarta.persistence.metamodel.Attribute;
-
+/**
+ * A change set that can be modified, for collecting changes and for building change sets in tests. Listeners never
+ * receive one of these; see {@link #toUnmodifiable()}.
+ */
 @EntityListenerIgnore
 public class MutableEntityDataChangeSet implements EntityDataChangeSet
 {
@@ -18,36 +16,18 @@ public class MutableEntityDataChangeSet implements EntityDataChangeSet
 
     public MutableEntityDataChangeSet()
     {
-        this.created = new LinkedList<>();
-        this.updated = new LinkedList<>();
-        this.deleted = new LinkedList<>();
+        this.created = new ArrayList<>();
+        this.updated = new ArrayList<>();
+        this.deleted = new ArrayList<>();
     }
 
-    public static EntityDataChangeSet clone(EntityDataChangeSet cs)
+    /**
+     * Returns an unmodifiable copy of this change set, as handed to listeners
+     * @return An unmodifiable copy
+     */
+    public EntityDataChangeSet toUnmodifiable()
     {
-        final MutableEntityDataChangeSet e = new MutableEntityDataChangeSet();
-        e.getCreated().addAll(clone(cs.getCreated()));
-        e.getUpdated().addAll(clone(cs.getUpdated()));
-        e.getDeleted().addAll(clone(cs.getDeleted()));
-        return e;
-    }
-
-    private static Collection<? extends EntityDataChange> clone(Collection<EntityDataChange> l)
-    {
-        return l.stream().map(MutableEntityDataChangeSet::clone).collect(Collectors.toList());
-    }
-
-    private static EntityDataChange clone(EntityDataChange edc)
-    {
-        return new CopiedEntityDataChange(edc);
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Collection<PropertyChange<?>> clonePropChanges(Collection<PropertyChange<?>> propertyChanges)
-    {
-        final List<PropertyChange<?>> r = new ArrayList<>();
-        propertyChanges.forEach(e -> r.add(new PropertyChange(e.getPropertyName(), e.getPropertyType(), e.getOldValue(), e.getNewValue())));
-        return r;
+        return EntityDataChangeSet.of(created, updated, deleted);
     }
 
     @Override
@@ -78,35 +58,5 @@ public class MutableEntityDataChangeSet implements EntityDataChangeSet
     public boolean isEmpty()
     {
         return created.isEmpty() && updated.isEmpty() && deleted.isEmpty();
-    }
-
-    /**
-     * A copy with its own {@link PropertyChange} instances that reads previous values of properties it has no change for
-     * from the original. Typed lookups are passed to the original first, so its restrictions (such as those of
-     * identity-converted changes) are kept, but are answered from the copy's own changes.
-     */
-    private static class CopiedEntityDataChange extends EntityDataChangeImpl
-    {
-        private final EntityDataChange original;
-
-        CopiedEntityDataChange(EntityDataChange original)
-        {
-            super(original.getId(), original.getEntity(), clonePropChanges(original.getPropertyChanges()), original::getPreviousValue);
-            this.original = original;
-        }
-
-        @Override
-        public <T> Optional<PropertyChange<T>> getPropertyChange(Attribute<?, T> attribute)
-        {
-            original.getPropertyChange(attribute);
-            return super.getPropertyChange(attribute);
-        }
-
-        @Override
-        public <T> T getPreviousValue(Attribute<?, T> attribute)
-        {
-            original.getPropertyChange(attribute);
-            return super.getPreviousValue(attribute);
-        }
     }
 }

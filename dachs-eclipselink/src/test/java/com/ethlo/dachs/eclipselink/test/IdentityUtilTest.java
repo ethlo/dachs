@@ -1,4 +1,4 @@
-package com.ethlo.dachs.eclipselink;
+package com.ethlo.dachs.eclipselink.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,14 +52,14 @@ public class IdentityUtilTest extends AbstractDataRepositoryTest
         });
 
         final EntityDataChange updated = getById(listener.getPostDataChangeSet().getUpdated(), OrderLine.class, ids[0]);
-        final EntityDataChange identity = new IdentityUtil(entityManagerFactory.getPersistenceUnitUtil()).toIndentityReferences(List.of(updated)).iterator().next();
+        final EntityDataChange identity = new IdentityUtil(entityManagerFactory.getPersistenceUnitUtil()).toIdentityReferences(List.of(updated)).iterator().next();
 
         assertThat(identity.getPreviousValue("count")).isEqualTo(1);
         assertThat(identity.getPreviousValue("product")).isEqualTo(ids[1]);
 
         final MutableEntityDataChangeSet set = new MutableEntityDataChangeSet();
         set.getUpdated().add(identity);
-        final EntityDataChange copy = MutableEntityDataChangeSet.clone(set).getUpdated().iterator().next();
+        final EntityDataChange copy = set.toUnmodifiable().getUpdated().iterator().next();
         assertThat(copy.getPreviousValue("product")).isEqualTo(ids[1]);
 
         final SingularAttribute<? super OrderLine, Product> product = em.getMetamodel().entity(OrderLine.class).getSingularAttribute("product", Product.class);

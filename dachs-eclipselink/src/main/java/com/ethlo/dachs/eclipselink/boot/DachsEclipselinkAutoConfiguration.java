@@ -1,39 +1,39 @@
 package com.ethlo.dachs.eclipselink.boot;
 
-import java.lang.reflect.Modifier;
 import java.util.List;
 
+import org.eclipse.persistence.jpa.JpaEntityManagerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.AutoConfigureBefore;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.util.function.SingletonSupplier;
 
 import com.ethlo.dachs.EntityChangeListener;
 import com.ethlo.dachs.EntityChangeSetListener;
-import com.ethlo.dachs.EntityListenerIgnore;
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.TransactionListener;
 import com.ethlo.dachs.eclipselink.EclipseLinkEntityEventListener;
 import com.ethlo.dachs.eclipselink.EclipseLinkToSpringContextBridge;
 import com.ethlo.dachs.eclipselink.EclipselinkLazyIdExtractor;
 import com.ethlo.dachs.eclipselink.FlushAwareInternalEntityListener;
 import com.ethlo.dachs.jpa.DefaultInternalEntityListener;
+import com.ethlo.dachs.jpa.FieldFilters;
 import com.ethlo.dachs.jpa.NotifyingJpaTransactionManager;
+import com.ethlo.dachs.jpa.TransactionManagerVerifier;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceUnitUtil;
 
-@Configuration
+@AutoConfiguration(before = TransactionAutoConfiguration.class)
 @ConditionalOnProperty(
         name = "spring.jpa.properties.eclipselink.session.customizer",
         havingValue = "com.ethlo.dachs.eclipselink.DachsSessionCustomizer")
-@AutoConfigureBefore(TransactionAutoConfiguration.class)
 public class DachsEclipselinkAutoConfiguration
 {
     private static final Logger logger = LoggerFactory.getLogger(DachsEclipselinkAutoConfiguration.class);
@@ -47,6 +47,14 @@ public class DachsEclipselinkAutoConfiguration
             InternalEntityListener internalEntityListener)
     {
         return new NotifyingJpaTransactionManager(internalEntityListener);
+    }
+
+    @Bean
+    public static TransactionManagerVerifier dachsTransactionManagerVerifier(
+            ListableBeanFactory beanFactory,
+            @Value("${" + TransactionManagerVerifier.MODE_PROPERTY + ":fail}") String mode)
+    {
+        return new TransactionManagerVerifier(beanFactory, mode);
     }
 
     @ConditionalOnMissingBean(value = InternalEntityListener.class)
@@ -65,10 +73,8 @@ public class DachsEclipselinkAutoConfiguration
                         SingletonSupplier.of(() -> resolveAndLog(transactionListenersProvider, "TransactionListener"))
                 )
                         .setLazyIdExtractor(new EclipselinkLazyIdExtractor(emf))
-                        .fieldFilter(field ->
-                                !Modifier.isStatic(field.getModifiers())
-                                        && field.getAnnotation(EntityListenerIgnore.class) == null
-                                        && !field.getName().startsWith("_persistence_"));
+                        .fieldFilter(FieldFilters.persistentFields()
+                                .and(field -> !field.getName().startsWith("_persistence_")));
 
         internalEntityListener.setFlush(forceFlush);
 
@@ -81,7 +87,8 @@ public class DachsEclipselinkAutoConfiguration
                         internalEntityListener
                 );
 
-        EclipseLinkToSpringContextBridge.setEntityChangeListener(handler);
+        // Scoped to this persistence unit's session, so other contexts or persistence units keep their own handler
+        EclipseLinkToSpringContextBridge.setEntityChangeListener(emf.unwrap(JpaEntityManagerFactory.class).getServerSession(), handler);
 
         return internalEntityListener;
     }

@@ -1,7 +1,6 @@
 # Dachs - Data Change Snitch
 [![Maven Central](https://img.shields.io/maven-central/v/com.ethlo.dachs/dachs.svg)](http://search.maven.org/#search%7Cga%7C1%7Cg%3A%22com.ethlo.dachs%22)
-[![Hex.pm](https://img.shields.io/hexpm/l/plug.svg)](LICENSE)
-[![Codacy Badge](https://api.codacy.com/project/badge/Grade/9b2a46c2ffdb4c86ad971eec64a06e8b)](https://www.codacy.com/app/ethlo/dachs?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=ethlo/dachs&amp;utm_campaign=Badge_Grade)
+[![License](https://img.shields.io/github/license/ethlo/dachs)](LICENSE)
 
 A _unified_ entity change-listener across different persistence APIs and implementations.
 
@@ -21,13 +20,25 @@ All the different persistence frameworks have their different APIs for detecting
 <dependency>
   <groupId>com.ethlo.dachs</groupId>
   <artifactId>dachs-{impl}</artifactId>
-  <version>${dachs.version}</version>
+  <version>1.5.0</version>
 </dependency>
 ```
 
 ### Supported persistence frameworks
-* [Eclipselink - Setup guide](dachs-eclipselink)
+* [EclipseLink - Setup guide](dachs-eclipselink)
 * [Hibernate - Setup guide](dachs-hibernate)
+
+### Compatibility
+
+| | Supported and tested |
+|---|---|
+| Java | 17, 21, 25 |
+| Spring Boot | 4.0.x |
+| Hibernate ORM | 7.x, as managed by Spring Boot (tested with 7.2) |
+| EclipseLink | 5.0.x (tested with 5.0.2) |
+| Transaction manager | `NotifyingJpaTransactionManager` (a `JpaTransactionManager`), with transaction synchronization enabled (the default). JTA is not supported. |
+
+See the [changelog](CHANGELOG.md) for changes between releases.
 
 ### API
 The goal is to have a simple, but powerful API to get notifications of all changes to entities, that is `created`, `updated` and `deleted`.
@@ -44,20 +55,30 @@ public interface EntityChangeSetListener
 }
 ```
 
-Both methods gives you an [`EntityDataChangeSet`](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChangeSet.java) whichs holds all operations performed inside the transaction.
+Both methods gives you an [`EntityDataChangeSet`](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChangeSet.java) which holds all operations performed inside the transaction.
 ```java
 public interface EntityDataChangeSet
 {
-  List<EntityDataChange> getCreated();
-  List<EntityDataChange> getUpdated();
-  List<EntityDataChange> getDeleted();
+  Collection<EntityDataChange> getCreated();
+  Collection<EntityDataChange> getUpdated();
+  Collection<EntityDataChange> getDeleted();
   boolean isEmpty();
 }
 ```
 
+##### Transaction semantics
+
+* **Scoped to the transaction that made the changes.** A change set only holds changes made in the transaction being committed. With `PROPAGATION_REQUIRES_NEW`, the inner transaction publishes only its own changes, and the outer transaction publishes its changes at its own commit. Nothing is published for a transaction that rolls back. If the commit itself fails, `EntityChangeListener`'s `rolledBack*` callbacks receive every change the transaction made, including those already passed to `preDataChanged`.
+* **Only transactions run by `NotifyingJpaTransactionManager` are published.** The Dachs auto-configuration installs it as the transaction manager. Changes made in a transaction run by any other transaction manager (a second `JpaTransactionManager`, JTA, a manually managed `EntityTransaction`) are not published to `EntityChangeSetListener`s, and are discarded when that transaction ends. `EntityChangeListener` still receives them.
+* **Exceptions after commit do not reach the caller.** By the time `postDataChanged`, `TransactionListener` or the `rolledBack*` callbacks run, the outcome of the transaction is final. An exception from one of them is logged at `ERROR` level by `com.ethlo.dachs.jpa.DefaultInternalEntityListener`, and the remaining listeners are still called. An exception from `preDataChanged` still aborts the transaction.
+* **Change sets cannot be modified.** Every collection in a change set, and each change's property changes, throws `UnsupportedOperationException` on modification, so one listener cannot affect what other listeners receive. To pass on a reduced change set, build a new one with `EntityDataChangeSet.of(created, updated, deleted)`, or use `DefaultFilteredEntityChangeSetListener`.
+* **One update per entity.** If an entity is flushed several times in a transaction, the change set holds one update for it: each property has the old value from before the transaction's first change and the new value from its last.
+* **Only persistent state.** Static, `transient` and `@Transient` fields, and fields annotated with `@EntityListenerIgnore`, are not reported. Changes made by `preDataChanged` listeners themselves are only reported to `postDataChanged`.
+* **Delivery is in-process and best effort.** If the application stops between the commit and `postDataChanged`, the event is lost. If you must never lose an event (audit, outbox, search indexing), write it to the database in `preDataChanged`, as part of the same transaction.
+
 ##### Non-transactional listener
 
- [EntityChangeListener](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/EntityChangeListener.java)
+ [EntityChangeListener](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/EntityChangeListener.java)
 ```java
 public interface EntityChangeListener
 {
@@ -70,7 +91,7 @@ public interface EntityChangeListener
 }
 ```
 
-Using this simple listener, we get an [`EntityDataChange`](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChange.java) object for each operation on the entity.
+Using this simple listener, we get an [`EntityDataChange`](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/EntityDataChange.java) object for each operation on the entity.
 
 ##### Common for both trasactional and non-transactional
 ```java
@@ -78,7 +99,7 @@ public interface EntityDataChange
 {
   Serializable getId();
   Object getEntity();
-  List<PropertyChange<?>> getPropertyChanges();
+  Collection<PropertyChange<?>> getPropertyChanges();
   Optional<PropertyChange<?>> getPropertyChange(String propertyName);
   <T> Optional<PropertyChange<T>> getPropertyChange(Attribute<?, T> attribute);
   Object getPreviousValue(String propertyName);
@@ -86,9 +107,9 @@ public interface EntityDataChange
 }
 ```
 
-Each `EntityDataChange` object holds a collection of [`PropertyChange`s](https://github.com/ethlo/dachs/blob/master/dachs-common/src/main/java/com/ethlo/dachs/PropertyChange.java) that is the individual properties that has changed.
+Each `EntityDataChange` object holds a collection of [`PropertyChange`s](https://github.com/ethlo/dachs/blob/main/dachs-common/src/main/java/com/ethlo/dachs/PropertyChange.java) that is the individual properties that has changed.
 
-The `Attribute` overloads take a JPA metamodel attribute instead of a property name and return typed values. `getPreviousValue` returns the value a property had before the change: the old value if the property changed, otherwise its unchanged value. With EclipseLink, unchanged values are read through the attribute's mapping, so the entity's access type (field or property) is respected and lazy attributes are loaded; for created entities every previous value is `null`. A plain `EntityDataChangeImpl` reads the field. This lets you rebuild values that depend on several properties, such as a cache key, as they were before an update. For a changed to-one reference, the old value is the previously referenced entity. Changes converted by `IdentityUtil` hold ids instead of referenced entities, including their previous values, so their `Attribute` overloads throw `UnsupportedOperationException`; use the `String` overloads for those.
+The `Attribute` overloads take a JPA metamodel attribute instead of a property name and return typed values. `getPreviousValue` returns the value a property had before the change: the old value if the property changed, otherwise its unchanged value. With EclipseLink, unchanged values are read through the attribute's mapping, so the entity's access type (field or property) is respected and lazy attributes are loaded. With Hibernate, unchanged values come from the state Hibernate held before the change, read through the persister; a lazy collection that can no longer be loaded from the entity's session (such as after commit) is loaded in a short-lived session. For created entities every previous value is `null`. A plain `EntityDataChangeImpl` reads the field. This lets you rebuild values that depend on several properties, such as a cache key, as they were before an update. For a changed to-one reference, the old value is the previously referenced entity. Changes converted by `IdentityUtil` hold ids instead of referenced entities, including their previous values, so their `Attribute` overloads throw `UnsupportedOperationException`; use the `String` overloads for those.
 
 ```java
 public interface PropertyChange<T>

@@ -36,7 +36,7 @@ public class IdentityUtil
      * @param list
      * @return
      */
-    public Collection<EntityDataChange> toIndentityReferences(Collection<EntityDataChange> list)
+    public Collection<EntityDataChange> toIdentityReferences(Collection<EntityDataChange> list)
     {
         return list.stream().map((entityData)->
                 new IdentityReferenceDataChange(entityData.getId(), entityData.getEntity(), entityData.getPropertyChanges().stream().map(this::transform).collect(Collectors.toList()), propertyName -> toIdentityReference(entityData.getPreviousValue(propertyName)))).collect(Collectors.toList());
@@ -97,7 +97,7 @@ public class IdentityUtil
             return null;
         }
         final List<Object> tmp = new LinkedList<>();
-        coll.forEach(e-> tmp.add(transform(e.getClass(), e)));
+        coll.forEach(e -> tmp.add(e != null ? transform(e.getClass(), e) : null));
         return tmp;
     }
     
@@ -108,7 +108,7 @@ public class IdentityUtil
             return null;
         }
         final Map<Object, Object> tmp = new LinkedHashMap<>();
-        map.forEach((key, value) -> tmp.put(key, transform(value.getClass(), value)));
+        map.forEach((key, value) -> tmp.put(key, value != null ? transform(value.getClass(), value) : null));
         return tmp;
     }
 
@@ -123,13 +123,48 @@ public class IdentityUtil
         return (Serializable) persistenceUnitUtil.getIdentifier(entity);
     }
 
-    private static class IdentityReferenceDataChange extends EntityDataChangeImpl
+    /**
+     * Wraps an {@link EntityDataChangeImpl} (which is final) and refuses typed lookups, as the values are ids.
+     */
+    private static final class IdentityReferenceDataChange implements EntityDataChange
     {
         private static final String MESSAGE = "Changes converted to identity references hold ids instead of entities, so they cannot be read as the attribute type. Use the String overload for property '%s'";
 
+        private final EntityDataChangeImpl delegate;
+
         IdentityReferenceDataChange(Serializable id, Object entity, Collection<PropertyChange<?>> properties, Function<String, Object> previousValueReader)
         {
-            super(id, entity, properties, previousValueReader);
+            this.delegate = new EntityDataChangeImpl(id, entity, properties, previousValueReader);
+        }
+
+        @Override
+        public Serializable getId()
+        {
+            return delegate.getId();
+        }
+
+        @Override
+        public Object getEntity()
+        {
+            return delegate.getEntity();
+        }
+
+        @Override
+        public Collection<PropertyChange<?>> getPropertyChanges()
+        {
+            return delegate.getPropertyChanges();
+        }
+
+        @Override
+        public Optional<PropertyChange<?>> getPropertyChange(String propertyName)
+        {
+            return delegate.getPropertyChange(propertyName);
+        }
+
+        @Override
+        public Object getPreviousValue(String propertyName)
+        {
+            return delegate.getPreviousValue(propertyName);
         }
 
         @Override
@@ -142,6 +177,24 @@ public class IdentityUtil
         public <T> T getPreviousValue(Attribute<?, T> attribute)
         {
             throw new UnsupportedOperationException(String.format(MESSAGE, attribute.getName()));
+        }
+
+        @Override
+        public boolean equals(Object obj)
+        {
+            return obj instanceof IdentityReferenceDataChange other && delegate.equals(other.delegate);
+        }
+
+        @Override
+        public int hashCode()
+        {
+            return delegate.hashCode();
+        }
+
+        @Override
+        public String toString()
+        {
+            return delegate.toString();
         }
     }
 }

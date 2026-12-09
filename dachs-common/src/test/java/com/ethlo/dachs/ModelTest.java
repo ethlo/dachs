@@ -8,6 +8,7 @@ import jakarta.persistence.metamodel.Attribute;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class ModelTest
 {
@@ -59,20 +60,20 @@ public class ModelTest
 
         final MutableEntityDataChangeSet set = new MutableEntityDataChangeSet();
         set.getUpdated().add(change);
-        final EntityDataChange copy = MutableEntityDataChangeSet.clone(set).getUpdated().iterator().next();
+        final EntityDataChange copy = set.toUnmodifiable().getUpdated().iterator().next();
         assertThat(copy.getPreviousValue("lastName")).isEqualTo("read:lastName");
     }
 
     @Test
-    public void testCopyResolvesTypedLookupsFromItsOwnChanges()
+    public void testPublishedCopyResolvesTypedLookups()
     {
         final Person person = new Person("Jane", "Doe");
         final EntityDataChange change = new EntityDataChangeImpl(1, person, List.of(new PropertyChange<>("lastName", String.class, "Smith", "Doe")), null);
         final MutableEntityDataChangeSet set = new MutableEntityDataChangeSet();
         set.getUpdated().add(change);
-        final EntityDataChange copy = MutableEntityDataChangeSet.clone(set).getUpdated().iterator().next();
+        final EntityDataChange copy = set.toUnmodifiable().getUpdated().iterator().next();
 
-        change.getPropertyChanges().clear();
+        assertThatThrownBy(() -> change.getPropertyChanges().clear()).isInstanceOf(UnsupportedOperationException.class);
 
         final Attribute<Person, String> lastName = attribute("lastName");
         assertThat(copy.getPropertyChange(lastName)).hasValueSatisfying(c -> assertThat(c.getOldValue()).isEqualTo("Smith"));

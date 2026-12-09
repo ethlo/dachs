@@ -31,7 +31,7 @@ import org.springframework.util.ReflectionUtils;
 
 import com.ethlo.dachs.EntityDataChange;
 import com.ethlo.dachs.EntityDataChangeImpl;
-import com.ethlo.dachs.InternalEntityListener;
+import com.ethlo.dachs.internal.InternalEntityListener;
 import com.ethlo.dachs.PropertyChange;
 import com.ethlo.dachs.jpa.EntityUtil;
 import com.ethlo.dachs.util.ReflectionUtil;
@@ -102,7 +102,7 @@ public class EclipseLinkEntityEventListener implements EntityEventListener<Descr
             final Class<?> attrType = accessor.getPropertyType(attrName);
 
             final Field field = ReflectionUtils.findField(objectClass, change.getAttribute());
-            if (fieldFilter != null && !fieldFilter.test(field))
+            if (field != null && fieldFilter != null && !fieldFilter.test(field))
             {
                 continue;
             }
