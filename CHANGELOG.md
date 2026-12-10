@@ -19,6 +19,7 @@ A major release: it removes and changes public API. The 1.x line is maintained o
 ### Added
 - `EntityDataChangeSet.of(...)`, `copyOf(...)` and `empty()`, and `MutableEntityDataChangeSet.toUnmodifiable()`.
 - `TransactionListener` methods have empty default implementations.
+- `EntityDataChange.getPreviousValue(...)`, and `getPropertyChange(Attribute)` / `getPreviousValue(Attribute)` typed metamodel lookups, for EclipseLink and Hibernate (#13).
 
 ### Migrating from 1.x
 | 1.x | 2.0 |

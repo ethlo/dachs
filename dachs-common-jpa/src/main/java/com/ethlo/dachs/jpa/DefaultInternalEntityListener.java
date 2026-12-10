@@ -359,7 +359,7 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
                             new PropertyChange(first.getPropertyName(), first.getPropertyType(), first.getOldValue(), last.getNewValue()));
                 }
             }
-            merged.add(new EntityDataChangeImpl(id, entity, properties.values()));
+            merged.add(new EntityDataChangeImpl(id, entity, properties.values(), changes.get(0)::getPreviousValue));
         }
 
         updates.clear();
@@ -427,7 +427,7 @@ public class DefaultInternalEntityListener implements InternalEntityListener, Se
             }
         }
 
-        return new EntityDataChangeImpl(id, entity, properties);
+        return new EntityDataChangeImpl(id, entity, properties, change::getPreviousValue);
     }
 
     private Map<Field, Object> getIdProperties(String[] propertyNames, Serializable id, Object entity)
